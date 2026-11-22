@@ -7,6 +7,8 @@ export function setupSwagger(app: INestApplication): void {
     .setTitle('Shodesh Medicine Shop API')
     .setDescription('Pharmacy Management REST API Documentation')
     .setVersion('1.0')
+    .addServer('https://shodesh-medicine-shop.onrender.com', 'Production')
+    .addServer('http://localhost:3000', 'Localhost')
     .addBearerAuth()
     .addCookieAuth('accessToken', {
       type: 'apiKey',

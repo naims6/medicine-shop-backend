@@ -121,5 +121,4 @@ export class AuthController {
   async getMe(@CurrentUser() currentUser: JwtPayload) {
     return this.authService.getMe(Number(currentUser.sub));
   }
-
 }

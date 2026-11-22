@@ -41,19 +41,15 @@ async function bootstrap() {
   app.useGlobalInterceptors(new TransformInterceptor());
   app.useGlobalFilters(new HttpExceptionFilter());
 
-  // Setup Swagger API Documentation (disabled in production if desired, or open for staging/dev)
-  if (!config.app.isProduction) {
-    setupSwagger(app);
-  }
+  // Setup Swagger API Documentation
+  setupSwagger(app);
 
   const port = config.app.port;
   await app.listen(port);
   console.log(`Backend server is running on http://localhost:${port}/api/v1`);
-  if (!config.app.isProduction) {
-    console.log(
-      `Swagger documentation available at http://localhost:${port}/docs`,
-    );
-  }
+  console.log(
+    `Swagger documentation available at http://localhost:${port}/docs`,
+  );
 }
 
 await bootstrap();
