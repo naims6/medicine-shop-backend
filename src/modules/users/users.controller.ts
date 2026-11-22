@@ -45,12 +45,6 @@ export class UsersController {
   }
 
   @ApiEnvelope(UserResponseDto)
-  @Get(':id')
-  async getUserById(@Param('id', ParseIntPipe) id: number) {
-    return this.usersService.findById(id);
-  }
-
-  @ApiEnvelope(UserResponseDto)
   @Patch(':id')
   async updateUser(
     @Param('id', ParseIntPipe) id: number,

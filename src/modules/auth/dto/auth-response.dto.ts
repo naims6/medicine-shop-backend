@@ -8,7 +8,7 @@ export class LoginResponseDto {
   accessToken!: string;
 }
 
-/** Response for GET /auth/me and GET /auth/profile */
+/** Response for GET /auth/me */
 export class MeResponseDto {
   user!: UserResponseDto;
 }

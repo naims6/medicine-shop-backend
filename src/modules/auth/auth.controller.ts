@@ -122,10 +122,4 @@ export class AuthController {
     return this.authService.getMe(Number(currentUser.sub));
   }
 
-  @Auth()
-  @ApiEnvelope(MeResponseDto)
-  @Get('profile')
-  async getProfile(@CurrentUser() currentUser: JwtPayload) {
-    return this.authService.getMe(Number(currentUser.sub));
-  }
 }
