@@ -8,11 +8,11 @@ import {
   Req,
   Res,
   UnauthorizedException,
-  UseGuards,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import type { CookieOptions, Request, Response } from 'express';
+import { Auth } from '../../common/decorators/auth.decorator.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
-import { AuthGuard } from '../../common/guards/auth.guard.js';
 import type { JwtPayload } from '../../common/interfaces/auth.interface.js';
 import { config } from '../../config/index.js';
 import { AuthService } from './auth.service.js';
@@ -28,6 +28,7 @@ const getBaseCookieOptions = (): CookieOptions => ({
   path: '/',
 });
 
+@ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
@@ -106,13 +107,13 @@ export class AuthController {
   }
 
   @Get('me')
-  @UseGuards(AuthGuard)
+  @Auth()
   async getMe(@CurrentUser() currentUser: JwtPayload) {
     return this.authService.getMe(Number(currentUser.sub));
   }
 
   @Get('profile')
-  @UseGuards(AuthGuard)
+  @Auth()
   async getProfile(@CurrentUser() currentUser: JwtPayload) {
     return this.authService.getMe(Number(currentUser.sub));
   }

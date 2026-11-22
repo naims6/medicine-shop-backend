@@ -5,6 +5,7 @@ import { AppModule } from './app.module.js';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter.js';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor.js';
 import { config } from './config/index.js';
+import { setupSwagger } from './config/swagger.config.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -40,9 +41,19 @@ async function bootstrap() {
   app.useGlobalInterceptors(new TransformInterceptor());
   app.useGlobalFilters(new HttpExceptionFilter());
 
+  // Setup Swagger API Documentation (disabled in production if desired, or open for staging/dev)
+  if (!config.app.isProduction) {
+    setupSwagger(app);
+  }
+
   const port = config.app.port;
   await app.listen(port);
   console.log(`Backend server is running on http://localhost:${port}/api/v1`);
+  if (!config.app.isProduction) {
+    console.log(
+      `Swagger documentation available at http://localhost:${port}/docs`,
+    );
+  }
 }
 
 await bootstrap();
