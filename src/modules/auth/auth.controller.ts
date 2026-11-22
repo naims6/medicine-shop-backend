@@ -5,13 +5,27 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  Req,
+  Res,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
+import type { CookieOptions, Request, Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { AuthGuard } from '../../common/guards/auth.guard.js';
 import type { JwtPayload } from '../../common/interfaces/auth.interface.js';
 import { AuthService } from './auth.service.js';
 import { LoginDto } from './dto/login.dto.js';
+
+export const ACCESS_TOKEN_COOKIE = 'accessToken';
+export const REFRESH_TOKEN_COOKIE = 'refreshToken';
+
+const getBaseCookieOptions = (): CookieOptions => ({
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'lax',
+  path: '/',
+});
 
 @Controller('auth')
 export class AuthController {
@@ -19,14 +33,74 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  async login(@Body() loginDto: LoginDto) {
-    return this.authService.login(loginDto);
+  async login(
+    @Body() loginDto: LoginDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.login(loginDto);
+
+    // Set short-lived accessToken cookie (15 mins)
+    res.cookie(ACCESS_TOKEN_COOKIE, result.accessToken, {
+      ...getBaseCookieOptions(),
+      maxAge: 15 * 60 * 1000,
+    });
+
+    // Set long-lived refreshToken cookie (7 days)
+    res.cookie(REFRESH_TOKEN_COOKIE, result.refreshToken, {
+      ...getBaseCookieOptions(),
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
+    return {
+      user: result.user,
+      accessToken: result.accessToken,
+    };
+  }
+
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  async refresh(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const cookies = req.cookies as Record<string, string> | undefined;
+    const refreshToken = cookies?.[REFRESH_TOKEN_COOKIE];
+
+    if (!refreshToken) {
+      throw new UnauthorizedException('Refresh token is missing');
+    }
+
+    const result = await this.authService.refresh(refreshToken);
+
+    // Set fresh accessToken cookie (15 mins)
+    res.cookie(ACCESS_TOKEN_COOKIE, result.accessToken, {
+      ...getBaseCookieOptions(),
+      maxAge: 15 * 60 * 1000,
+    });
+
+    // Rotate refreshToken cookie (7 days)
+    res.cookie(REFRESH_TOKEN_COOKIE, result.refreshToken, {
+      ...getBaseCookieOptions(),
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
+    return {
+      user: result.user,
+      accessToken: result.accessToken,
+    };
   }
 
   @Post('logout')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(AuthGuard)
-  logout() {
+  logout(@Res({ passthrough: true }) res: Response) {
+    const cookieOptions = getBaseCookieOptions();
+
+    // Clear both access and refresh cookies
+    res.clearCookie(ACCESS_TOKEN_COOKIE, cookieOptions);
+    res.clearCookie(REFRESH_TOKEN_COOKIE, cookieOptions);
+    // Clear legacy cookie if present
+    res.clearCookie('token', cookieOptions);
+
     return this.authService.logout();
   }
 

@@ -43,6 +43,6 @@ export class AuthGuard implements CanActivate {
     }
 
     const cookies = request.cookies as Record<string, string> | undefined;
-    return cookies?.token ?? cookies?.accessToken ?? null;
+    return cookies?.accessToken ?? cookies?.token ?? null;
   }
 }

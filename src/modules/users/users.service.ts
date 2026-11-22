@@ -16,7 +16,7 @@ export type SafeUser = Omit<UserEntity, 'password'>;
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private sanitizeUser(user: UserEntity): SafeUser {
+  sanitizeUser(user: UserEntity): SafeUser {
     const sanitizedUser = {
       id: user.id,
       name: user.name,
