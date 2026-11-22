@@ -5,7 +5,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import jwt from 'jsonwebtoken';
-import { config } from '../../config/index.js';
+import { config } from '../../config/env.config.js';
 import type {
   AuthenticatedRequest,
   JwtPayload,

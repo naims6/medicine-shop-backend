@@ -4,7 +4,7 @@ import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module.js';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter.js';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor.js';
-import { config } from './config/index.js';
+import { config } from './config/env.config.js';
 import { setupSwagger } from './config/swagger.config.js';
 
 async function bootstrap() {

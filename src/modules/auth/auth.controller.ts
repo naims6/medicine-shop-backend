@@ -11,11 +11,17 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { CookieOptions, Request, Response } from 'express';
+import { ApiEnvelope } from '../../common/decorators/api-envelope.decorator.js';
 import { Auth } from '../../common/decorators/auth.decorator.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import type { JwtPayload } from '../../common/interfaces/auth.interface.js';
 import { config } from '../../config/index.js';
 import { AuthService } from './auth.service.js';
+import {
+  LoginResponseDto,
+  LogoutResponseDto,
+  MeResponseDto,
+} from './dto/auth-response.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 
 export const ACCESS_TOKEN_COOKIE = 'accessToken';
@@ -33,6 +39,7 @@ const getBaseCookieOptions = (): CookieOptions => ({
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
+  @ApiEnvelope(LoginResponseDto)
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(
@@ -59,6 +66,7 @@ export class AuthController {
     };
   }
 
+  @ApiEnvelope(LoginResponseDto)
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   async refresh(
@@ -92,6 +100,7 @@ export class AuthController {
     };
   }
 
+  @ApiEnvelope(LogoutResponseDto)
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   logout(@Res({ passthrough: true }) res: Response) {
@@ -106,14 +115,16 @@ export class AuthController {
     return this.authService.logout();
   }
 
-  @Get('me')
   @Auth()
+  @ApiEnvelope(MeResponseDto)
+  @Get('me')
   async getMe(@CurrentUser() currentUser: JwtPayload) {
     return this.authService.getMe(Number(currentUser.sub));
   }
 
-  @Get('profile')
   @Auth()
+  @ApiEnvelope(MeResponseDto)
+  @Get('profile')
   async getProfile(@CurrentUser() currentUser: JwtPayload) {
     return this.authService.getMe(Number(currentUser.sub));
   }
