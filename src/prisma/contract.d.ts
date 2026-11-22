@@ -23,7 +23,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'afd86b3e763790ec322a27b2b9e36f462cf2b75a5731a6b28fcffb8cdd5db1f4'>;
+  StorageHashBase<'6f83c3e56d41f2eb66085025a754b351d8894db2b8db9ed52c5f2a167ae2ea8a'>;
 export type ExecutionHash =
   ExecutionHashBase<'9a5883a46a0f8f232598bc988951650620bebba27bb6d25c01513cb5e3fd94b9'>;
 export type ProfileHash =
@@ -616,6 +616,7 @@ export namespace Models {
     createdAt: FieldOutputTypes['public']['User']['createdAt'];
     email: FieldOutputTypes['public']['User']['email'];
     id: FieldOutputTypes['public']['User']['id'];
+    isDeleted: FieldOutputTypes['public']['User']['isDeleted'];
     name: FieldOutputTypes['public']['User']['name'];
     password: FieldOutputTypes['public']['User']['password'];
     phone: FieldOutputTypes['public']['User']['phone'];
@@ -676,6 +677,16 @@ type ContractBase = Omit<
                   readonly default: {
                     readonly kind: 'function';
                     readonly expression: 'autoincrement()';
+                  };
+                  readonly many: false;
+                };
+                readonly isDeleted: {
+                  readonly dataType: 'pg/bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
                   };
                   readonly many: false;
                 };
@@ -777,6 +788,13 @@ type ContractBase = Omit<
                   readonly codecId: 'pg/int4@1';
                 };
               };
+              readonly isDeleted: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/bool@1';
+                };
+              };
               readonly name: {
                 readonly nullable: false;
                 readonly type: {
@@ -829,6 +847,7 @@ type ContractBase = Omit<
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly email: { readonly column: 'email' };
                 readonly id: { readonly column: 'id' };
+                readonly isDeleted: { readonly column: 'isDeleted' };
                 readonly name: { readonly column: 'name' };
                 readonly password: { readonly column: 'password' };
                 readonly phone: { readonly column: 'phone' };

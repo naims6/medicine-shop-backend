@@ -8,6 +8,7 @@ model User {
   role      String             @default("Salesman")
   status    String             @default("Active")
   phone     String?
+  isDeleted Boolean            @default(false)
   createdAt DateTime           @default(now()) @onCreate(now())
   updatedAt temporal.UpdatedAt
 }

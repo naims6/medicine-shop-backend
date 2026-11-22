@@ -39,6 +39,13 @@
                   "kind": "scalar"
                 }
               },
+              "isDeleted": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
               "name": {
                 "nullable": false,
                 "type": {
@@ -97,6 +104,9 @@
                 "id": {
                   "column": "id"
                 },
+                "isDeleted": {
+                  "column": "isDeleted"
+                },
                 "name": {
                   "column": "name"
                 },
@@ -154,6 +164,15 @@
                   "default": {
                     "expression": "autoincrement()",
                     "kind": "function"
+                  },
+                  "nullable": false
+                },
+                "isDeleted": {
+                  "codecId": "pg/bool@1",
+                  "dataType": "pg/bool",
+                  "default": {
+                    "kind": "literal",
+                    "value": false
                   },
                   "nullable": false
                 },
@@ -220,7 +239,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "afd86b3e763790ec322a27b2b9e36f462cf2b75a5731a6b28fcffb8cdd5db1f4"
+    "storageHash": "6f83c3e56d41f2eb66085025a754b351d8894db2b8db9ed52c5f2a167ae2ea8a"
   },
   "execution": {
     "executionHash": "9a5883a46a0f8f232598bc988951650620bebba27bb6d25c01513cb5e3fd94b9",

@@ -23,9 +23,22 @@ export class AuthController {
     return this.authService.login(loginDto);
   }
 
+  @Post('logout')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(AuthGuard)
+  logout() {
+    return this.authService.logout();
+  }
+
+  @Get('me')
+  @UseGuards(AuthGuard)
+  async getMe(@CurrentUser() currentUser: JwtPayload) {
+    return this.authService.getMe(Number(currentUser.sub));
+  }
+
   @Get('profile')
   @UseGuards(AuthGuard)
-  getProfile(@CurrentUser() user: JwtPayload) {
-    return { user };
+  async getProfile(@CurrentUser() currentUser: JwtPayload) {
+    return this.authService.getMe(Number(currentUser.sub));
   }
 }

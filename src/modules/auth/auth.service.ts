@@ -50,6 +50,7 @@ export class AuthService {
       role: user.role,
       status: user.status,
       phone: user.phone,
+      isDeleted: user.isDeleted,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     };
@@ -57,6 +58,29 @@ export class AuthService {
     return {
       accessToken,
       user: sanitizedUser,
+    };
+  }
+
+  async getMe(userId: number) {
+    const user = await this.usersService.findById(userId);
+
+    if (!user) {
+      throw new UnauthorizedException('User account no longer exists');
+    }
+
+    if (user.status === 'Inactive') {
+      throw new UnauthorizedException(
+        'Your account is inactive. Please contact the administrator.',
+      );
+    }
+
+    return { user };
+  }
+
+  logout() {
+    return {
+      success: true,
+      message: 'Logged out successfully',
     };
   }
 }
