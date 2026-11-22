@@ -9,8 +9,10 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
+import { PaginationDto } from '../../common/dto/pagination.dto.js';
 import { Roles } from '../../common/decorators/roles.decorator.js';
 import { Role } from '../../common/types/role.enum.js';
 import { AuthGuard } from '../../common/guards/auth.guard.js';
@@ -33,8 +35,8 @@ export class UsersController {
 
   @Get()
   @Roles(Role.ADMIN)
-  async getAllUsers() {
-    return this.usersService.getAllUsers();
+  async getAllUsers(@Query() paginationDto: PaginationDto) {
+    return this.usersService.getAllUsers(paginationDto);
   }
 
   @Get(':id')

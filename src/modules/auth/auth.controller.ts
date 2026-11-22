@@ -14,6 +14,7 @@ import type { CookieOptions, Request, Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { AuthGuard } from '../../common/guards/auth.guard.js';
 import type { JwtPayload } from '../../common/interfaces/auth.interface.js';
+import { config } from '../../config/index.js';
 import { AuthService } from './auth.service.js';
 import { LoginDto } from './dto/login.dto.js';
 
@@ -22,7 +23,7 @@ export const REFRESH_TOKEN_COOKIE = 'refreshToken';
 
 const getBaseCookieOptions = (): CookieOptions => ({
   httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
+  secure: config.app.isProduction,
   sameSite: 'lax',
   path: '/',
 });
@@ -39,16 +40,16 @@ export class AuthController {
   ) {
     const result = await this.authService.login(loginDto);
 
-    // Set short-lived accessToken cookie (15 mins)
+    // Set short-lived accessToken cookie
     res.cookie(ACCESS_TOKEN_COOKIE, result.accessToken, {
       ...getBaseCookieOptions(),
-      maxAge: 15 * 60 * 1000,
+      maxAge: config.jwt.accessCookieMaxAge,
     });
 
-    // Set long-lived refreshToken cookie (7 days)
+    // Set long-lived refreshToken cookie
     res.cookie(REFRESH_TOKEN_COOKIE, result.refreshToken, {
       ...getBaseCookieOptions(),
-      maxAge: 7 * 24 * 60 * 60 * 1000,
+      maxAge: config.jwt.refreshCookieMaxAge,
     });
 
     return {
@@ -72,16 +73,16 @@ export class AuthController {
 
     const result = await this.authService.refresh(refreshToken);
 
-    // Set fresh accessToken cookie (15 mins)
+    // Set fresh accessToken cookie
     res.cookie(ACCESS_TOKEN_COOKIE, result.accessToken, {
       ...getBaseCookieOptions(),
-      maxAge: 15 * 60 * 1000,
+      maxAge: config.jwt.accessCookieMaxAge,
     });
 
-    // Rotate refreshToken cookie (7 days)
+    // Rotate refreshToken cookie
     res.cookie(REFRESH_TOKEN_COOKIE, result.refreshToken, {
       ...getBaseCookieOptions(),
-      maxAge: 7 * 24 * 60 * 60 * 1000,
+      maxAge: config.jwt.refreshCookieMaxAge,
     });
 
     return {

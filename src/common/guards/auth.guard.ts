@@ -5,6 +5,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import jwt from 'jsonwebtoken';
+import { config } from '../../config/index.js';
 import type {
   AuthenticatedRequest,
   JwtPayload,
@@ -22,11 +23,8 @@ export class AuthGuard implements CanActivate {
       throw new UnauthorizedException('Authentication token is missing');
     }
 
-    const secret =
-      process.env.JWT_SECRET || 'shodesh_medicine_shop_jwt_secret_key_2024';
-
     try {
-      const decoded = jwt.verify(token, secret) as JwtPayload;
+      const decoded = jwt.verify(token, config.jwt.secret) as JwtPayload;
       request.user = decoded;
       return true;
     } catch {
