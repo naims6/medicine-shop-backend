@@ -2,16 +2,13 @@ import 'dotenv/config';
 
 export const config = {
   app: {
-    port: parseInt(process.env.PORT || '5000', 10),
+    port: parseInt(process.env.PORT || '3000', 10),
     nodeEnv: process.env.NODE_ENV || 'development',
     isProduction: process.env.NODE_ENV === 'production',
   },
   jwt: {
-    secret:
-      process.env.JWT_SECRET || 'shodesh_medicine_shop_jwt_secret_key_2024',
-    refreshSecret:
-      process.env.JWT_REFRESH_SECRET ||
-      'shodesh_medicine_shop_refresh_secret_key_2024',
+    secret: process.env.JWT_SECRET!,
+    refreshSecret: process.env.JWT_REFRESH_SECRET!,
     accessExpiresIn: '15m',
     refreshExpiresIn: '7d',
     accessCookieMaxAge: 15 * 60 * 1000, // 15 minutes

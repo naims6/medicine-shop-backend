@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import bcrypt from 'bcryptjs';
+import { Role, UserStatus } from './common/types/index.js';
 import { createDbClient } from './prisma/db.js';
 
 async function seed() {
@@ -27,8 +28,8 @@ async function seed() {
     await User.where({ id: existingAdmin.id }).update({
       name: adminName,
       password: hashedPassword,
-      role: 'Admin',
-      status: 'Active',
+      role: Role.ADMIN,
+      status: UserStatus.ACTIVE,
       isDeleted: false,
     });
     console.log(`✅ Admin user restored and updated (${adminEmail})`);
@@ -38,8 +39,8 @@ async function seed() {
       name: adminName,
       email: adminEmail,
       password: hashedPassword,
-      role: 'Admin',
-      status: 'Active',
+      role: Role.ADMIN,
+      status: UserStatus.ACTIVE,
       isDeleted: false,
     });
     console.log(`✅ Admin user created successfully (${adminEmail})`);

@@ -1,6 +1,7 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { UserStatus } from '../../common/types/index.js';
 import { config } from '../../config/env.config.js';
 import type { SafeUser, UserEntity } from '../users/users.service.js';
 import { UsersService } from '../users/users.service.js';
@@ -47,7 +48,7 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    if (user.status === 'Inactive') {
+    if (user.status === (UserStatus.INACTIVE as string)) {
       throw new UnauthorizedException(
         'Your account is inactive. Please contact the administrator.',
       );
@@ -88,7 +89,7 @@ export class AuthService {
       throw new UnauthorizedException('User account no longer exists');
     }
 
-    if (user.status === 'Inactive') {
+    if (user.status === (UserStatus.INACTIVE as string)) {
       throw new UnauthorizedException(
         'Your account is inactive. Please contact the administrator.',
       );
@@ -110,7 +111,7 @@ export class AuthService {
       throw new UnauthorizedException('User account no longer exists');
     }
 
-    if (user.status === 'Inactive') {
+    if (user.status === (UserStatus.INACTIVE as string)) {
       throw new UnauthorizedException(
         'Your account is inactive. Please contact the administrator.',
       );

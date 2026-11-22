@@ -10,12 +10,13 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { CookieOptions, Request, Response } from 'express';
 import { ApiEnvelope } from '../../common/decorators/api-envelope.decorator.js';
 import { Auth } from '../../common/decorators/auth.decorator.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import type { JwtPayload } from '../../common/interfaces/auth.interface.js';
-import { config } from '../../config/index.js';
+import { config } from '../../config/env.config.js';
 import { AuthService } from './auth.service.js';
 import {
   LoginResponseDto,
@@ -39,6 +40,7 @@ const getBaseCookieOptions = (): CookieOptions => ({
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @ApiEnvelope(LoginResponseDto)
   @Post('login')
   @HttpCode(HttpStatus.OK)
@@ -66,6 +68,7 @@ export class AuthController {
     };
   }
 
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @ApiEnvelope(LoginResponseDto)
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
