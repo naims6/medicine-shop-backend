@@ -163,14 +163,22 @@ export class UsersService {
   ): Promise<PaginatedResult<SafeUser>> {
     const page = paginationDto?.page ?? 1;
     const limit = paginationDto?.limit ?? 10;
-    const skip = (page - 1) * limit;
+    const skip = paginationDto?.skip ?? (page - 1) * limit;
 
-    const allUsers = await this.prisma.user.all();
-    const activeUsers = allUsers.filter((u) => !u.isDeleted);
-    const total = activeUsers.length;
-    const paginatedUsers = activeUsers
-      .slice(skip, skip + limit)
-      .map((u) => this.sanitizeUser(u));
+    const [users, totals] = await Promise.all([
+      this.prisma.user
+        .where({ isDeleted: false })
+        .orderBy((u) => u.id.desc())
+        .limit(limit)
+        .offset(skip)
+        .all(),
+      this.prisma.user.where({ isDeleted: false }).aggregate((aggregate) => ({
+        count: aggregate.count(),
+      })),
+    ]);
+
+    const total = totals.count;
+    const paginatedUsers = users.map((u) => this.sanitizeUser(u));
 
     return {
       data: paginatedUsers,
