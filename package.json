@@ -28,6 +28,7 @@
     "@nestjs/core": "^11.0.1",
     "@nestjs/platform-express": "^11.0.1",
     "@nestjs/swagger": "^12.1.2",
+    "@nestjs/throttler": "^6.8.0",
     "@prisma/client": "^7.10.1",
     "@prisma/orm-postgres": "8.0.0-rc.24",
     "bcryptjs": "^3.0.3",
