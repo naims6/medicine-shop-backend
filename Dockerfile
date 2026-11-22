@@ -16,11 +16,11 @@ RUN corepack enable && corepack prepare pnpm@${PNPM_VERSION} --activate
 # ========================================
 
 FROM base AS builder
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml* ./
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 
 COPY . .
-RUN npx prisma generate
+RUN pnpm run contract:emit
 RUN pnpm run build
 RUN pnpm prune --prod
 
@@ -31,10 +31,14 @@ RUN pnpm prune --prod
 FROM node:${NODE_VERSION}-bookworm-slim AS production
 WORKDIR /app
 ENV NODE_ENV=production
+ENV PORT=3000
 
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/package.json ./package.json
+# Run container as non-root user
+USER node
+
+COPY --chown=node:node --from=builder /app/node_modules ./node_modules
+COPY --chown=node:node --from=builder /app/dist ./dist
+COPY --chown=node:node --from=builder /app/package.json ./package.json
 
 EXPOSE 3000
 
