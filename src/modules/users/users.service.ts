@@ -9,6 +9,7 @@ import {
   createPaginationMeta,
 } from '../../common/dto/pagination.dto.js';
 import type { PaginatedResult } from '../../common/interfaces/api-response.interface.js';
+import { UserStatus } from '../../common/types/index.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { Models } from '../../prisma/contract.d.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
@@ -43,39 +44,20 @@ export class UsersService {
       .where({ email: cleanEmail })
       .first();
 
-    if (existingUser && !existingUser.isDeleted) {
+    if (existingUser) {
       throw new ConflictException(
         `User with email "${dto.email}" already exists`,
       );
     }
 
     const hashedPassword = await bcrypt.hash(dto.password, 10);
-    const role = dto.role.toLowerCase() === 'admin' ? 'Admin' : 'Salesman';
-    const status =
-      dto.status?.toLowerCase() === 'inactive' ? 'Inactive' : 'Active';
-
-    // If an inactive/soft-deleted record with same email exists, update and restore it
-    if (existingUser && existingUser.isDeleted) {
-      await this.prisma.user.where({ id: existingUser.id }).update({
-        name: dto.name.trim(),
-        password: hashedPassword,
-        role,
-        status,
-        phone: dto.phone?.trim() ?? null,
-        isDeleted: false,
-      });
-      const restored = await this.prisma.user
-        .where({ id: existingUser.id })
-        .first();
-      return this.sanitizeUser(restored!);
-    }
 
     const created = await this.prisma.user.create({
       name: dto.name.trim(),
       email: cleanEmail,
       password: hashedPassword,
-      role,
-      status,
+      role: dto.role,
+      status: dto.status ?? UserStatus.ACTIVE,
       phone: dto.phone?.trim() ?? null,
       isDeleted: false,
     });
@@ -102,7 +84,7 @@ export class UsersService {
         const duplicate = await this.prisma.user
           .where({ email: cleanEmail })
           .first();
-        if (duplicate && !duplicate.isDeleted) {
+        if (duplicate) {
           throw new ConflictException(
             `User with email "${dto.email}" already exists`,
           );
@@ -116,23 +98,22 @@ export class UsersService {
     }
 
     if (dto.role !== undefined) {
-      dataToUpdate.role =
-        dto.role.toLowerCase() === 'admin' ? 'Admin' : 'Salesman';
+      dataToUpdate.role = dto.role;
     }
 
     if (dto.status !== undefined) {
-      dataToUpdate.status =
-        dto.status.toLowerCase() === 'inactive' ? 'Inactive' : 'Active';
+      dataToUpdate.status = dto.status;
     }
 
     if (dto.phone !== undefined) {
       dataToUpdate.phone = dto.phone?.trim() ?? null;
     }
 
-    if (Object.keys(dataToUpdate).length > 0) {
-      await this.prisma.user.where({ id }).update(dataToUpdate);
+    if (Object.keys(dataToUpdate).length === 0) {
+      return this.sanitizeUser(existingUser);
     }
 
+    await this.prisma.user.where({ id }).update(dataToUpdate);
     const updated = await this.prisma.user.where({ id }).first();
     return this.sanitizeUser(updated!);
   }
@@ -192,8 +173,13 @@ export class UsersService {
       throw new NotFoundException(`User with id ${id} not found`);
     }
 
-    // Soft delete: flag as deleted without removing from DB
-    await this.prisma.user.where({ id }).update({ isDeleted: true });
+    // Soft delete: rename email to free the unique constraint and prevent identity collisions
+    const deletedEmail = `deleted_${Date.now()}_${existing.email}`;
+    await this.prisma.user.where({ id }).update({
+      isDeleted: true,
+      status: UserStatus.INACTIVE,
+      email: deletedEmail,
+    });
 
     return {
       success: true,
