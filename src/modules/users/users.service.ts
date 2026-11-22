@@ -4,8 +4,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
-import { PrismaService } from '../prisma/prisma.service.js';
-import type { Models } from '../prisma/contract.d.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import type { Models } from '../../prisma/contract.d.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 
 export type UserEntity = Models.public_User;

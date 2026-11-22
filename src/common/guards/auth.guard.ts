@@ -4,19 +4,13 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import type { Request } from 'express';
 import jwt from 'jsonwebtoken';
+import type {
+  AuthenticatedRequest,
+  JwtPayload,
+} from '../interfaces/auth.interface.js';
 
-export interface JwtPayload {
-  sub: number | string;
-  email: string;
-  role: string;
-  name: string;
-}
-
-export interface AuthenticatedRequest extends Request {
-  user?: JwtPayload;
-}
+export type { AuthenticatedRequest, JwtPayload };
 
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -43,35 +37,12 @@ export class AuthGuard implements CanActivate {
   }
 
   private extractToken(request: AuthenticatedRequest): string | null {
-    // 1. Check Authorization header: Bearer <token>
-    const authHeader = request.headers.authorization;
-    if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.substring(7).trim();
-      if (token) {
-        return token;
-      }
+    const [type, token] = request.headers.authorization?.split(' ') ?? [];
+    if (type === 'Bearer' && token) {
+      return token;
     }
 
-    // 2. Check parsed cookies
-    const cookies = request.cookies as Record<string, unknown> | undefined;
-    if (cookies && typeof cookies === 'object') {
-      if (typeof cookies.accessToken === 'string' && cookies.accessToken) {
-        return cookies.accessToken;
-      }
-      if (typeof cookies.token === 'string' && cookies.token) {
-        return cookies.token;
-      }
-    }
-
-    // 3. Fallback: Parse raw Cookie header string
-    const rawCookie = request.headers.cookie;
-    if (typeof rawCookie === 'string') {
-      const match = rawCookie.match(/(?:^|;\s*)(?:accessToken|token)=([^;]+)/);
-      if (match?.[1]) {
-        return decodeURIComponent(match[1]);
-      }
-    }
-
-    return null;
+    const cookies = request.cookies as Record<string, string> | undefined;
+    return cookies?.token ?? cookies?.accessToken ?? null;
   }
 }
