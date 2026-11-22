@@ -1,6 +1,7 @@
 {
   "name": "backend",
   "version": "0.0.1",
+  "packageManager": "pnpm@11.28.5",
   "description": "",
   "author": "",
   "private": true,
