@@ -7,6 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { config } from '../../config/env.config.js';
 import type { ApiErrorResponse } from '../interfaces/api-response.interface.js';
 
 @Catch()
@@ -53,7 +54,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
         `Unexpected error at ${request.method} ${request.url}: ${exception.message}`,
         exception.stack,
       );
-      message = exception.message || 'Internal server error';
+      // Mask unexpected errors in production to avoid leaking database/internal details
+      message = config.app.isProduction
+        ? 'Internal server error'
+        : exception.message || 'Internal server error';
     } else {
       this.logger.error('Unknown exception caught', exception);
     }
