@@ -8,13 +8,20 @@ import {
   Req,
   Res,
   UnauthorizedException,
-  UseGuards,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import type { CookieOptions, Request, Response } from 'express';
+import { ApiEnvelope } from '../../common/decorators/api-envelope.decorator.js';
+import { Auth } from '../../common/decorators/auth.decorator.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
-import { AuthGuard } from '../../common/guards/auth.guard.js';
 import type { JwtPayload } from '../../common/interfaces/auth.interface.js';
+import { config } from '../../config/index.js';
 import { AuthService } from './auth.service.js';
+import {
+  LoginResponseDto,
+  LogoutResponseDto,
+  MeResponseDto,
+} from './dto/auth-response.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 
 export const ACCESS_TOKEN_COOKIE = 'accessToken';
@@ -22,15 +29,17 @@ export const REFRESH_TOKEN_COOKIE = 'refreshToken';
 
 const getBaseCookieOptions = (): CookieOptions => ({
   httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
+  secure: config.app.isProduction,
   sameSite: 'lax',
   path: '/',
 });
 
+@ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
+  @ApiEnvelope(LoginResponseDto)
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(
@@ -39,16 +48,16 @@ export class AuthController {
   ) {
     const result = await this.authService.login(loginDto);
 
-    // Set short-lived accessToken cookie (15 mins)
+    // Set short-lived accessToken cookie
     res.cookie(ACCESS_TOKEN_COOKIE, result.accessToken, {
       ...getBaseCookieOptions(),
-      maxAge: 15 * 60 * 1000,
+      maxAge: config.jwt.accessCookieMaxAge,
     });
 
-    // Set long-lived refreshToken cookie (7 days)
+    // Set long-lived refreshToken cookie
     res.cookie(REFRESH_TOKEN_COOKIE, result.refreshToken, {
       ...getBaseCookieOptions(),
-      maxAge: 7 * 24 * 60 * 60 * 1000,
+      maxAge: config.jwt.refreshCookieMaxAge,
     });
 
     return {
@@ -57,6 +66,7 @@ export class AuthController {
     };
   }
 
+  @ApiEnvelope(LoginResponseDto)
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   async refresh(
@@ -72,16 +82,16 @@ export class AuthController {
 
     const result = await this.authService.refresh(refreshToken);
 
-    // Set fresh accessToken cookie (15 mins)
+    // Set fresh accessToken cookie
     res.cookie(ACCESS_TOKEN_COOKIE, result.accessToken, {
       ...getBaseCookieOptions(),
-      maxAge: 15 * 60 * 1000,
+      maxAge: config.jwt.accessCookieMaxAge,
     });
 
-    // Rotate refreshToken cookie (7 days)
+    // Rotate refreshToken cookie
     res.cookie(REFRESH_TOKEN_COOKIE, result.refreshToken, {
       ...getBaseCookieOptions(),
-      maxAge: 7 * 24 * 60 * 60 * 1000,
+      maxAge: config.jwt.refreshCookieMaxAge,
     });
 
     return {
@@ -90,6 +100,7 @@ export class AuthController {
     };
   }
 
+  @ApiEnvelope(LogoutResponseDto)
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   logout(@Res({ passthrough: true }) res: Response) {
@@ -104,15 +115,10 @@ export class AuthController {
     return this.authService.logout();
   }
 
+  @Auth()
+  @ApiEnvelope(MeResponseDto)
   @Get('me')
-  @UseGuards(AuthGuard)
   async getMe(@CurrentUser() currentUser: JwtPayload) {
-    return this.authService.getMe(Number(currentUser.sub));
-  }
-
-  @Get('profile')
-  @UseGuards(AuthGuard)
-  async getProfile(@CurrentUser() currentUser: JwtPayload) {
     return this.authService.getMe(Number(currentUser.sub));
   }
 }

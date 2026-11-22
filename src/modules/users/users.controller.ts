@@ -9,42 +9,43 @@ import {
   ParseIntPipe,
   Patch,
   Post,
-  UseGuards,
+  Query,
 } from '@nestjs/common';
-import { Roles } from '../../common/decorators/roles.decorator.js';
+import { ApiTags } from '@nestjs/swagger';
+import {
+  ApiEnvelope,
+  ApiPaginatedEnvelope,
+} from '../../common/decorators/api-envelope.decorator.js';
+import { Auth } from '../../common/decorators/auth.decorator.js';
+import { PaginationDto } from '../../common/dto/pagination.dto.js';
+import { UserResponseDto } from '../../common/dto/user-response.dto.js';
 import { Role } from '../../common/types/role.enum.js';
-import { AuthGuard } from '../../common/guards/auth.guard.js';
-import { RolesGuard } from '../../common/guards/roles.guard.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
+import { DeleteUserResponseDto } from './dto/delete-user-response.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
 import { UsersService } from './users.service.js';
 
+@ApiTags('Users')
+@Auth(Role.ADMIN)
 @Controller('users')
-@UseGuards(AuthGuard, RolesGuard)
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
+  @ApiEnvelope(UserResponseDto, HttpStatus.CREATED)
   @Post()
-  @Roles(Role.ADMIN)
   @HttpCode(HttpStatus.CREATED)
   async createUser(@Body() createUserDto: CreateUserDto) {
     return this.usersService.createUser(createUserDto);
   }
 
+  @ApiPaginatedEnvelope(UserResponseDto)
   @Get()
-  @Roles(Role.ADMIN)
-  async getAllUsers() {
-    return this.usersService.getAllUsers();
+  async getAllUsers(@Query() paginationDto: PaginationDto) {
+    return this.usersService.getAllUsers(paginationDto);
   }
 
-  @Get(':id')
-  @Roles(Role.ADMIN)
-  async getUserById(@Param('id', ParseIntPipe) id: number) {
-    return this.usersService.findById(id);
-  }
-
+  @ApiEnvelope(UserResponseDto)
   @Patch(':id')
-  @Roles(Role.ADMIN)
   async updateUser(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateUserDto: UpdateUserDto,
@@ -52,8 +53,8 @@ export class UsersController {
     return this.usersService.updateUser(id, updateUserDto);
   }
 
+  @ApiEnvelope(DeleteUserResponseDto)
   @Delete(':id')
-  @Roles(Role.ADMIN)
   async deleteUser(@Param('id', ParseIntPipe) id: number) {
     return this.usersService.deleteUser(id);
   }

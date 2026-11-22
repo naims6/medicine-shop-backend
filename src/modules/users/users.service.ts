@@ -4,6 +4,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
+import {
+  PaginationDto,
+  createPaginationMeta,
+} from '../../common/dto/pagination.dto.js';
+import type { PaginatedResult } from '../../common/interfaces/api-response.interface.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { Models } from '../../prisma/contract.d.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
@@ -153,9 +158,24 @@ export class UsersService {
     return this.sanitizeUser(user);
   }
 
-  async getAllUsers(): Promise<SafeUser[]> {
-    const users = await this.prisma.user.all();
-    return users.filter((u) => !u.isDeleted).map((u) => this.sanitizeUser(u));
+  async getAllUsers(
+    paginationDto?: PaginationDto,
+  ): Promise<PaginatedResult<SafeUser>> {
+    const page = paginationDto?.page ?? 1;
+    const limit = paginationDto?.limit ?? 10;
+    const skip = (page - 1) * limit;
+
+    const allUsers = await this.prisma.user.all();
+    const activeUsers = allUsers.filter((u) => !u.isDeleted);
+    const total = activeUsers.length;
+    const paginatedUsers = activeUsers
+      .slice(skip, skip + limit)
+      .map((u) => this.sanitizeUser(u));
+
+    return {
+      data: paginatedUsers,
+      meta: createPaginationMeta(total, page, limit),
+    };
   }
 
   async deleteUser(id: number): Promise<{ success: boolean; message: string }> {
