@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { ErrorResponseDto } from '../common/dto/error-response.dto.js';
+import { config } from './env.config.js';
 
 export function setupSwagger(app: INestApplication): void {
   const options = new DocumentBuilder()
@@ -8,7 +9,7 @@ export function setupSwagger(app: INestApplication): void {
     .setDescription('Pharmacy Management REST API Documentation')
     .setVersion('1.0')
     .addServer('https://shodesh-medicine-shop.onrender.com', 'Production')
-    .addServer('http://localhost:3000', 'Localhost')
+    .addServer(`http://localhost:${config.app.port}`, 'Localhost')
     .addBearerAuth()
     .addCookieAuth('accessToken', {
       type: 'apiKey',
