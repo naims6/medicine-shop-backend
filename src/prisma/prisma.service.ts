@@ -1,0 +1,11 @@
+import { Injectable } from '@nestjs/common';
+import { createDbClient, DbClient } from './db.js';
+
+@Injectable()
+export class PrismaService {
+  public readonly client: DbClient = createDbClient();
+
+  get user() {
+    return this.client.orm.public.User;
+  }
+}
