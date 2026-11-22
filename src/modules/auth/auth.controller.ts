@@ -15,7 +15,7 @@ import { ApiEnvelope } from '../../common/decorators/api-envelope.decorator.js';
 import { Auth } from '../../common/decorators/auth.decorator.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import type { JwtPayload } from '../../common/interfaces/auth.interface.js';
-import { config } from '../../config/index.js';
+import { config } from '../../config/env.config.js';
 import { AuthService } from './auth.service.js';
 import {
   LoginResponseDto,
