@@ -28,15 +28,19 @@ import { CreateMedicineDto } from './dto/create-medicine.dto.js';
 import { MedicineKpiResponseDto } from './dto/medicine-kpi-response.dto.js';
 import { MedicineMetaResponseDto } from './dto/medicine-meta-response.dto.js';
 import {
+  DeleteMedicineBatchResponseDto,
   DeleteMedicineResponseDto,
+  MedicineBatchResponseDto,
   MedicineDetailResponseDto,
   MedicineListItemDto,
   MedicineResponseDto,
   MedicineSearchResultDto,
 } from './dto/medicine-response.dto.js';
+import { QueryMedicineBatchesDto } from './dto/query-medicine-batches.dto.js';
 import { QueryMedicinesDto } from './dto/query-medicines.dto.js';
 import { RestockMedicineDto } from './dto/restock-medicine.dto.js';
 import { SearchMedicinesQueryDto } from './dto/search-medicines.dto.js';
+import { UpdateMedicineBatchDto } from './dto/update-medicine-batch.dto.js';
 import { UpdateMedicineDto } from './dto/update-medicine.dto.js';
 import { MedicinesService } from './medicines.service.js';
 
@@ -136,5 +140,36 @@ export class MedicinesController {
   @Delete(':id')
   async deleteMedicine(@Param('id') id: string) {
     return this.medicinesService.delete(id);
+  }
+
+  @ApiPaginatedEnvelope(MedicineBatchResponseDto)
+  @Auth()
+  @Get(':id/batches')
+  async getMedicineBatches(
+    @Param('id') id: string,
+    @Query() query: QueryMedicineBatchesDto,
+  ) {
+    return this.medicinesService.getBatches(id, query);
+  }
+
+  @ApiEnvelope(MedicineBatchResponseDto)
+  @Auth(Role.ADMIN)
+  @Patch(':id/batches/:batchId')
+  async updateMedicineBatch(
+    @Param('id') id: string,
+    @Param('batchId') batchId: string,
+    @Body() dto: UpdateMedicineBatchDto,
+  ) {
+    return this.medicinesService.updateBatch(id, batchId, dto);
+  }
+
+  @ApiEnvelope(DeleteMedicineBatchResponseDto)
+  @Auth(Role.ADMIN)
+  @Delete(':id/batches/:batchId')
+  async deleteMedicineBatch(
+    @Param('id') id: string,
+    @Param('batchId') batchId: string,
+  ) {
+    return this.medicinesService.deleteBatch(id, batchId);
   }
 }

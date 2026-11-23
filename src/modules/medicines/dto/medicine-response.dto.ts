@@ -80,3 +80,9 @@ export class DeleteMedicineResponseDto {
   message!: string;
   id!: string;
 }
+
+export class DeleteMedicineBatchResponseDto {
+  message!: string;
+  batchId!: string;
+  medicineId!: string;
+}

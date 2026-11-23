@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { createPaginationMeta } from '../../common/dto/pagination.dto.js';
 import type { PaginatedResult } from '../../common/interfaces/api-response.interface.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -14,15 +18,18 @@ import { CreateMedicineDto } from './dto/create-medicine.dto.js';
 import { MedicineKpiResponseDto } from './dto/medicine-kpi-response.dto.js';
 import { MedicineMetaResponseDto } from './dto/medicine-meta-response.dto.js';
 import {
+  DeleteMedicineBatchResponseDto,
   MedicineBatchResponseDto,
   MedicineDetailResponseDto,
   MedicineListItemDto,
   MedicineResponseDto,
   MedicineSearchResultDto,
 } from './dto/medicine-response.dto.js';
+import { QueryMedicineBatchesDto } from './dto/query-medicine-batches.dto.js';
 import { QueryMedicinesDto } from './dto/query-medicines.dto.js';
 import { RestockMedicineDto } from './dto/restock-medicine.dto.js';
 import { SearchMedicinesQueryDto } from './dto/search-medicines.dto.js';
+import { UpdateMedicineBatchDto } from './dto/update-medicine-batch.dto.js';
 import { UpdateMedicineDto } from './dto/update-medicine.dto.js';
 import { MedicineBatchDbRow, MedicineDbRow } from './medicines.interface.js';
 
@@ -605,6 +612,159 @@ export class MedicinesService {
     await this.prisma.medicine.where({ id }).delete();
 
     return { message: 'Medicine permanently deleted successfully', id };
+  }
+
+  async getBatches(
+    medicineId: string,
+    query: QueryMedicineBatchesDto,
+  ): Promise<PaginatedResult<MedicineBatchResponseDto>> {
+    const medicine = await this.prisma.medicine
+      .where({ id: medicineId })
+      .first();
+
+    if (!medicine) {
+      throw new NotFoundException(`Medicine with ID "${medicineId}" not found`);
+    }
+
+    const page = Number(query.page) > 0 ? Number(query.page) : 1;
+    const limit = Number(query.limit) > 0 ? Number(query.limit) : 10;
+    const skip = (page - 1) * limit;
+
+    let batchQuery = this.prisma.medicineBatch.where({ medicineId });
+
+    const now = new Date();
+    const in90Days = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
+
+    if (query.status === 'in_stock') {
+      batchQuery = batchQuery.where((b) => b.stock.gt(0));
+    } else if (query.status === 'out_of_stock') {
+      batchQuery = batchQuery.where((b) => b.stock.lte(0));
+    } else if (query.status === 'expiring') {
+      batchQuery = batchQuery.where((b, { fns }) =>
+        fns.and(
+          b.stock.gt(0),
+          b.expiryDate.gte(now),
+          b.expiryDate.lte(in90Days),
+        ),
+      );
+    } else if (query.status === 'expired') {
+      batchQuery = batchQuery.where((b) => b.expiryDate.lt(now));
+    }
+
+    const isAsc = (query.sortOrder || 'asc').toLowerCase() === 'asc';
+    const orderedQuery = isAsc
+      ? batchQuery.orderBy((b) => b.expiryDate.asc())
+      : batchQuery.orderBy((b) => b.expiryDate.desc());
+
+    const [rawRows, totalResult] = await Promise.all([
+      orderedQuery.limit(limit).offset(skip).all(),
+      batchQuery.aggregate((agg) => ({ count: agg.count() })),
+    ]);
+
+    return {
+      data: rawRows.map((b) =>
+        this.mapBatch(b as unknown as MedicineBatchDbRow),
+      ),
+      meta: createPaginationMeta(Number(totalResult?.count || 0), page, limit),
+    };
+  }
+
+  async updateBatch(
+    medicineId: string,
+    batchId: string,
+    dto: UpdateMedicineBatchDto,
+  ): Promise<MedicineBatchResponseDto> {
+    const medicine = await this.prisma.medicine
+      .where({ id: medicineId })
+      .first();
+
+    if (!medicine) {
+      throw new NotFoundException(`Medicine with ID "${medicineId}" not found`);
+    }
+
+    const batch = await this.prisma.medicineBatch
+      .where({ id: batchId, medicineId })
+      .first();
+
+    if (!batch) {
+      throw new NotFoundException(
+        `Batch with ID "${batchId}" not found for this medicine`,
+      );
+    }
+
+    if (
+      dto.batchNumber &&
+      dto.batchNumber.trim().toLowerCase() !== batch.batchNumber.toLowerCase()
+    ) {
+      const existingBatches = await this.prisma.medicineBatch
+        .where({ medicineId })
+        .all();
+      const duplicate = existingBatches.find(
+        (b) =>
+          b.id !== batchId &&
+          b.batchNumber.toLowerCase() === dto.batchNumber!.trim().toLowerCase(),
+      );
+      if (duplicate) {
+        throw new BadRequestException(
+          `Batch number "${dto.batchNumber.trim()}" already exists for this medicine`,
+        );
+      }
+    }
+
+    const updates: Record<string, unknown> = {};
+    if (dto.stock !== undefined) {
+      updates.stock = Number(dto.stock);
+    }
+    if (dto.expiryDate !== undefined) {
+      updates.expiryDate = new Date(dto.expiryDate);
+    }
+    if (dto.mfgDate !== undefined) {
+      updates.mfgDate = dto.mfgDate ? new Date(dto.mfgDate) : null;
+    }
+    if (dto.batchNumber !== undefined) {
+      updates.batchNumber = dto.batchNumber.trim();
+    }
+
+    if (Object.keys(updates).length > 0) {
+      await this.prisma.medicineBatch.where({ id: batchId }).update(updates);
+    }
+
+    const updated = await this.prisma.medicineBatch
+      .where({ id: batchId })
+      .first();
+
+    return this.mapBatch(updated as unknown as MedicineBatchDbRow);
+  }
+
+  async deleteBatch(
+    medicineId: string,
+    batchId: string,
+  ): Promise<DeleteMedicineBatchResponseDto> {
+    const medicine = await this.prisma.medicine
+      .where({ id: medicineId })
+      .first();
+
+    if (!medicine) {
+      throw new NotFoundException(`Medicine with ID "${medicineId}" not found`);
+    }
+
+    const batch = await this.prisma.medicineBatch
+      .where({ id: batchId, medicineId })
+      .first();
+
+    if (!batch) {
+      throw new NotFoundException(
+        `Batch with ID "${batchId}" not found for this medicine`,
+      );
+    }
+
+    await this.prisma.medicineBatch.where({ id: batchId }).delete();
+
+    return {
+      message: 'Medicine batch deleted successfully',
+      batchId,
+      medicineId,
+    };
   }
 
   async bulkCreate(
