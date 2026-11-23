@@ -136,69 +136,50 @@ export class MedicinesService {
       dbQuery = dbQuery.where((m) => m.name.ilike(term));
     }
 
-    // Stock & Expiry filters derived directly from batches (Single Source of Truth)
+    // Stock & Expiry filters derived directly from database queries (Single Source of Truth)
     const now = new Date();
     const in90Days = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
 
     if (query.stockFilter === 'out') {
-      // Out of stock: find medicines with NO batch with stock > 0
-      const inStockBatches = await this.prisma.medicineBatch
-        .where((b) => b.stock.gt(0))
-        .select('medicineId')
-        .all();
-      const inStockIds = Array.from(
-        new Set(inStockBatches.map((b) => b.medicineId)),
-      );
-      dbQuery = dbQuery.where((m) => m.id.notIn(inStockIds));
+      // Out of stock: medicines that have NO batches with stock > 0
+      // Executed as an EXISTS subquery directly in PostgreSQL
+      dbQuery = dbQuery.where((m) => m.batches.none((b) => b.stock.gt(0)));
     } else if (query.stockFilter === 'expiring') {
       // Medicines that have batches expiring within 90 days with remaining stock
-      const expiringBatches = await this.prisma.medicineBatch
-        .where((b, { fns }) =>
+      // Executed as an EXISTS subquery directly in PostgreSQL
+      dbQuery = dbQuery.where((m, { fns }) =>
+        m.batches.some((b) =>
           fns.and(
             b.stock.gt(0),
             b.expiryDate.gte(now),
             b.expiryDate.lte(in90Days),
           ),
-        )
-        .select('medicineId')
-        .all();
-      const expiringIds = Array.from(
-        new Set(expiringBatches.map((b) => b.medicineId)),
+        ),
       );
-      dbQuery = dbQuery.where((m) => m.id.in(expiringIds));
     } else if (query.stockFilter === 'expired') {
       // Medicines that have batches with remaining stock that already expired
-      const expiredBatches = await this.prisma.medicineBatch
-        .where((b, { fns }) => fns.and(b.stock.gt(0), b.expiryDate.lt(now)))
-        .select('medicineId')
-        .all();
-      const expiredIds = Array.from(
-        new Set(expiredBatches.map((b) => b.medicineId)),
+      // Executed as an EXISTS subquery directly in PostgreSQL
+      dbQuery = dbQuery.where((m, { fns }) =>
+        m.batches.some((b) => fns.and(b.stock.gt(0), b.expiryDate.lt(now))),
       );
-      dbQuery = dbQuery.where((m) => m.id.in(expiredIds));
     } else if (query.stockFilter === 'low') {
       // Low stock: sum of batches > 0 and <= minStockAlert
-      const positiveBatches = await this.prisma.medicineBatch
-        .where((b) => b.stock.gt(0))
-        .select('medicineId', 'stock')
-        .all();
+      // Aggregated in PostgreSQL via GROUP BY & HAVING, transferring ONLY matching IDs
+      const lowStockPlan = this.prisma.client.raw.sql`
+        SELECT m.id
+        FROM "Medicine" m
+        JOIN "MedicineBatch" b ON b."medicineId" = m.id
+        WHERE m."isDeleted" = false AND m."isActive" = true AND b.stock > 0
+        GROUP BY m.id, m."minStockAlert"
+        HAVING SUM(b.stock) <= m."minStockAlert"
+      `
+        .returnsRow({ id: 'pg/text@1' })
+        .build();
 
-      const stockMap = new Map<string, number>();
-      for (const b of positiveBatches) {
-        stockMap.set(b.medicineId, (stockMap.get(b.medicineId) || 0) + b.stock);
-      }
-
-      const candidateMeds = await this.prisma.medicine
-        .where({ isDeleted: false, isActive: true })
-        .select('id', 'minStockAlert')
-        .all();
-
-      const lowStockIds = candidateMeds
-        .filter((m) => {
-          const totalStock = stockMap.get(m.id) || 0;
-          return totalStock > 0 && totalStock <= m.minStockAlert;
-        })
-        .map((m) => m.id);
+      const lowStockRows = (await this.prisma.client.query(lowStockPlan)) as {
+        id: string;
+      }[];
+      const lowStockIds = lowStockRows.map((r) => r.id);
 
       dbQuery = dbQuery.where((m) => m.id.in(lowStockIds));
     }
