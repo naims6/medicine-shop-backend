@@ -31,7 +31,7 @@ RUN pnpm prune --prod
 FROM node:${NODE_VERSION}-bookworm-slim AS production
 WORKDIR /app
 ENV NODE_ENV=production
-ENV PORT=3000
+ENV PORT=5000
 
 # Run container as non-root user
 USER node
@@ -40,6 +40,6 @@ COPY --chown=node:node --from=builder /app/node_modules ./node_modules
 COPY --chown=node:node --from=builder /app/dist ./dist
 COPY --chown=node:node --from=builder /app/package.json ./package.json
 
-EXPOSE 3000
+EXPOSE 5000
 
 CMD ["node", "dist/main.js"]

@@ -8,4 +8,12 @@ export class PrismaService {
   get user() {
     return this.client.orm.public.User;
   }
+
+  get medicine() {
+    return this.client.orm.public.Medicine;
+  }
+
+  get medicineBatch() {
+    return this.client.orm.public.MedicineBatch;
+  }
 }

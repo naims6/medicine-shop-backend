@@ -1,21 +1,44 @@
 import 'dotenv/config';
 
+function validateEnv(): void {
+  const requiredEnvVars = [
+    'JWT_SECRET',
+    'JWT_REFRESH_SECRET',
+    'DATABASE_URL',
+  ] as const;
+
+  const missing = requiredEnvVars.filter((key) => !process.env[key]?.trim());
+
+  if (missing.length > 0) {
+    throw new Error(
+      `Missing required environment variable(s): ${missing.join(', ')}`,
+    );
+  }
+
+  const port = parseInt(process.env.PORT || '5000', 10);
+  if (Number.isNaN(port)) {
+    throw new Error('Environment variable PORT must be a valid number');
+  }
+}
+
+validateEnv();
+
 export const config = {
   app: {
-    port: parseInt(process.env.PORT || '3000', 10),
+    port: parseInt(process.env.PORT || '5000', 10),
     nodeEnv: process.env.NODE_ENV || 'development',
     isProduction: process.env.NODE_ENV === 'production',
   },
   jwt: {
-    secret: process.env.JWT_SECRET!,
-    refreshSecret: process.env.JWT_REFRESH_SECRET!,
+    secret: process.env.JWT_SECRET as string,
+    refreshSecret: process.env.JWT_REFRESH_SECRET as string,
     accessExpiresIn: '15m',
     refreshExpiresIn: '7d',
     accessCookieMaxAge: 15 * 60 * 1000, // 15 minutes
     refreshCookieMaxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
   },
   database: {
-    url: process.env.DATABASE_URL || '',
+    url: process.env.DATABASE_URL as string,
   },
   cors: {
     origin: process.env.CORS_ORIGIN || true,
