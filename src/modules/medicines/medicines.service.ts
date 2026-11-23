@@ -210,98 +210,106 @@ export class MedicinesService {
     };
   }
 
-  async getKpis(): Promise<MedicineKpiResponseDto> {
-    const now = new Date();
-    const in90Days = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
+  private rawQuery<T extends Record<string, 'pg/int4@1' | 'pg/text@1'>>(
+    sql: ReturnType<typeof this.prisma.client.raw.sql>,
+    shape: T,
+  ) {
+    return this.prisma.client.query(sql.returnsRow(shape).build());
+  }
 
-    // Parallel aggregate queries in PostgreSQL
-    const [
-      totalCountResult,
-      activeMedicines,
-      positiveBatches,
-      expiringBatches,
-      expiredBatches,
-    ] = await Promise.all([
+  async getKpis(): Promise<MedicineKpiResponseDto> {
+    const now = new Date().toISOString();
+    const in90Days = new Date(
+      Date.now() + 90 * 24 * 60 * 60 * 1000,
+    ).toISOString();
+
+    const [totalResult, stockStats, expiringSoon, expired] = await Promise.all([
       this.prisma.medicine
         .where({ isDeleted: false })
         .aggregate((a) => ({ count: a.count() })),
-      this.prisma.medicine
-        .where({ isDeleted: false, isActive: true })
-        .select('id', 'minStockAlert')
-        .all(),
-      this.prisma.medicineBatch
-        .where((b) => b.stock.gt(0))
-        .select('medicineId', 'stock')
-        .all(),
-      this.prisma.medicineBatch
-        .where((b, { fns }) =>
-          fns.and(
-            b.stock.gt(0),
-            b.expiryDate.gte(now),
-            b.expiryDate.lte(in90Days),
-          ),
-        )
-        .select('medicineId')
-        .all(),
-      this.prisma.medicineBatch
-        .where((b, { fns }) => fns.and(b.stock.gt(0), b.expiryDate.lt(now)))
-        .select('medicineId')
-        .all(),
+
+      this.rawQuery(
+        this.prisma.client.raw.sql`
+          WITH medicine_stocks AS (
+            SELECT m.id, m."minStockAlert",
+              COALESCE(SUM(b.stock) FILTER (WHERE b.stock > 0), 0) AS total_stock
+            FROM "Medicine" m
+            LEFT JOIN "MedicineBatch" b ON b."medicineId" = m.id
+            WHERE m."isDeleted" = false AND m."isActive" = true
+            GROUP BY m.id, m."minStockAlert"
+          )
+          SELECT
+            COUNT(*) FILTER (WHERE total_stock > 0 AND total_stock <= "minStockAlert")::int AS low_stock_count,
+            COUNT(*) FILTER (WHERE total_stock = 0)::int AS out_of_stock_count
+          FROM medicine_stocks
+        `,
+        { low_stock_count: 'pg/int4@1', out_of_stock_count: 'pg/int4@1' },
+      ),
+
+      this.rawQuery(
+        this.prisma.client.raw.sql`
+          SELECT COUNT(DISTINCT "medicineId")::int AS count
+          FROM "MedicineBatch"
+          WHERE stock > 0
+            AND "expiryDate" >= ${now}::timestamptz
+            AND "expiryDate" <= ${in90Days}::timestamptz
+        `,
+        { count: 'pg/int4@1' },
+      ),
+
+      this.rawQuery(
+        this.prisma.client.raw.sql`
+          SELECT COUNT(DISTINCT "medicineId")::int AS count
+          FROM "MedicineBatch"
+          WHERE stock > 0 AND "expiryDate" < ${now}::timestamptz
+        `,
+        { count: 'pg/int4@1' },
+      ),
     ]);
 
-    // Compute stock per active medicine
-    const stockMap = new Map<string, number>();
-    for (const b of positiveBatches) {
-      stockMap.set(b.medicineId, (stockMap.get(b.medicineId) || 0) + b.stock);
-    }
-
-    let lowStockCount = 0;
-    let outOfStockCount = 0;
-
-    for (const med of activeMedicines) {
-      const stock = stockMap.get(med.id) || 0;
-      if (stock <= 0) {
-        outOfStockCount++;
-      } else if (stock <= med.minStockAlert) {
-        lowStockCount++;
-      }
-    }
-
-    const expiringSoonCount = new Set(expiringBatches.map((b) => b.medicineId))
-      .size;
-    const expiredCount = new Set(expiredBatches.map((b) => b.medicineId)).size;
-
     return {
-      totalCatalogue: Number(totalCountResult?.count || 0),
-      lowStockCount,
-      outOfStockCount,
-      expiringSoonCount,
-      expiredCount,
+      totalCatalogue: Number(totalResult?.count ?? 0),
+      lowStockCount: Number(stockStats[0]?.low_stock_count ?? 0),
+      outOfStockCount: Number(stockStats[0]?.out_of_stock_count ?? 0),
+      expiringSoonCount: Number(expiringSoon[0]?.count ?? 0),
+      expiredCount: Number(expired[0]?.count ?? 0),
     };
   }
 
   async getMeta(): Promise<MedicineMetaResponseDto> {
-    const medicines = await this.prisma.medicine
-      .where({ isDeleted: false })
-      .select('category', 'manufacturer', 'dosageForm')
-      .all();
+    const [categories, manufacturers, dosageForms] = await Promise.all([
+      this.rawQuery(
+        this.prisma.client.raw.sql`
+          SELECT DISTINCT category FROM "Medicine"
+          WHERE "isDeleted" = false AND category IS NOT NULL
+          ORDER BY category ASC
+        `,
+        { category: 'pg/text@1' },
+      ),
 
-    const categories = Array.from(
-      new Set(medicines.map((m) => m.category).filter(Boolean)),
-    ).sort();
+      this.rawQuery(
+        this.prisma.client.raw.sql`
+          SELECT DISTINCT manufacturer FROM "Medicine"
+          WHERE "isDeleted" = false AND manufacturer IS NOT NULL
+          ORDER BY manufacturer ASC
+        `,
+        { manufacturer: 'pg/text@1' },
+      ),
 
-    const manufacturers = Array.from(
-      new Set(medicines.map((m) => m.manufacturer).filter(Boolean)),
-    ).sort();
-
-    const dosageForms = Array.from(
-      new Set(medicines.map((m) => m.dosageForm).filter(Boolean)),
-    ).sort();
+      this.rawQuery(
+        this.prisma.client.raw.sql`
+          SELECT DISTINCT "dosageForm" FROM "Medicine"
+          WHERE "isDeleted" = false AND "dosageForm" IS NOT NULL
+          ORDER BY "dosageForm" ASC
+        `,
+        { dosageForm: 'pg/text@1' },
+      ),
+    ]);
 
     return {
-      categories,
-      manufacturers,
-      dosageForms,
+      categories: categories.map((r) => r.category),
+      manufacturers: manufacturers.map((r) => r.manufacturer),
+      dosageForms: dosageForms.map((r) => r.dosageForm),
     };
   }
 
