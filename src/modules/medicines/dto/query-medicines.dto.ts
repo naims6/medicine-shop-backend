@@ -30,11 +30,6 @@ export class QueryMedicinesDto extends PaginationDto {
 
   @IsOptional()
   @IsString()
-  @IsIn(['name', 'sellingPrice', 'createdAt', 'currentStock'])
-  sortBy?: 'name' | 'sellingPrice' | 'createdAt' | 'currentStock' = 'createdAt';
-
-  @IsOptional()
-  @IsString()
   @IsIn(['asc', 'desc', 'ASC', 'DESC'])
-  sortOrder?: 'asc' | 'desc' = 'desc';
+  sortOrder?: 'asc' | 'desc' = 'asc';
 }

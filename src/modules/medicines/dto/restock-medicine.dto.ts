@@ -20,15 +20,18 @@ export class RestockMedicineDto {
   @IsNotEmpty({ message: 'Expiry date is required' })
   expiryDate!: string;
 
+  @IsOptional()
+  @IsDateString(
+    {},
+    {
+      message:
+        'Manufacturing date must be a valid ISO date string (YYYY-MM-DD)',
+    },
+  )
+  mfgDate?: string;
+
   @Type(() => Number)
   @IsInt({ message: 'Quantity must be an integer' })
   @IsPositive({ message: 'Restock quantity must be greater than 0' })
   quantity!: number;
-
-  @IsOptional()
-  @IsDateString(
-    {},
-    { message: 'Manufacturing date must be a valid ISO date string' },
-  )
-  mfgDate?: string;
 }

@@ -33,6 +33,7 @@ model Medicine {
   batches       MedicineBatch[]
 
   @@index([isDeleted])
+  @@index([name])
   @@index([category])
   @@index([manufacturer])
 }

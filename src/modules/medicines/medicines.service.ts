@@ -3,16 +3,44 @@ import { createPaginationMeta } from '../../common/dto/pagination.dto.js';
 import type { PaginatedResult } from '../../common/interfaces/api-response.interface.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { CreateMedicineDto } from './dto/create-medicine.dto.js';
+import { MedicineKpiResponseDto } from './dto/medicine-kpi-response.dto.js';
+import { MedicineMetaResponseDto } from './dto/medicine-meta-response.dto.js';
 import {
   MedicineBatchResponseDto,
   MedicineResponseDto,
 } from './dto/medicine-response.dto.js';
-import { MedicineKpiResponseDto } from './dto/medicine-kpi-response.dto.js';
-import { MedicineMetaResponseDto } from './dto/medicine-meta-response.dto.js';
 import { QueryMedicinesDto } from './dto/query-medicines.dto.js';
 import { RestockMedicineDto } from './dto/restock-medicine.dto.js';
 import { UpdateMedicineDto } from './dto/update-medicine.dto.js';
-import { MedicineBatchDbRow, MedicineDbRow } from './medicines.interface.js';
+
+export interface MedicineDbRow {
+  id: string;
+  name: string;
+  genericName: string;
+  strength: string;
+  dosageForm: string;
+  manufacturer: string;
+  category: string;
+  sellingPrice: number;
+  unit: string;
+  shelfLocation?: string | null;
+  minStockAlert: number;
+  isActive: boolean;
+  isDeleted: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface MedicineBatchDbRow {
+  id: string;
+  medicineId: string;
+  batchNumber: string;
+  expiryDate: Date;
+  mfgDate?: Date | null;
+  stock: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
 
 function extractBatches(obj: unknown): MedicineBatchDbRow[] {
   if (
@@ -62,7 +90,7 @@ export class MedicinesService {
       medicineId: batch.medicineId,
       batchNumber: batch.batchNumber,
       expiryDate: batch.expiryDate,
-      mfgDate: batch.mfgDate,
+      mfgDate: batch.mfgDate ?? null,
       stock: batch.stock,
       createdAt: batch.createdAt,
       updatedAt: batch.updatedAt,
@@ -74,6 +102,7 @@ export class MedicinesService {
     batches: MedicineBatchDbRow[] = [],
   ): MedicineResponseDto {
     const mappedBatches = (batches || []).map((b) => this.mapBatch(b));
+    // Dynamic single source of truth: stock is ALWAYS computed from batches
     const currentStock = mappedBatches.reduce(
       (sum, b) => sum + Math.max(0, b.stock),
       0,
@@ -100,6 +129,10 @@ export class MedicinesService {
     };
   }
 
+  /**
+   * Database-level paginated search, filter, and ordering (Option A).
+   * Runs LIMIT, OFFSET, and COUNT entirely in PostgreSQL.
+   */
   async getAll(
     query: QueryMedicinesDto,
   ): Promise<PaginatedResult<MedicineResponseDto>> {
@@ -109,163 +142,189 @@ export class MedicinesService {
 
     let dbQuery = this.prisma.medicine.where({ isDeleted: false });
 
+    // Category filter
     if (query.category && query.category !== 'All') {
       dbQuery = dbQuery.where({ category: query.category });
     }
 
+    // Manufacturer filter
     if (query.manufacturer && query.manufacturer !== 'All') {
       dbQuery = dbQuery.where({ manufacturer: query.manufacturer });
     }
 
+    // Dosage Form filter
     if (query.dosageForm && query.dosageForm !== 'All') {
       dbQuery = dbQuery.where({ dosageForm: query.dosageForm });
     }
 
+    // Status filter (Active / Inactive)
     if (query.status && query.status.toLowerCase() !== 'all') {
       const isActive = query.status.toLowerCase() === 'active';
       dbQuery = dbQuery.where({ isActive });
     }
 
+    // Search: ONLY by medicine brand name
     if (query.search && query.search.trim()) {
       const term = `%${query.search.trim().toLowerCase()}%`;
-      dbQuery = dbQuery.where((m, { fns }) =>
-        fns.or(
-          m.name.ilike(term),
-          m.genericName.ilike(term),
-          m.strength.ilike(term),
-          m.manufacturer.ilike(term),
-        ),
-      );
+      dbQuery = dbQuery.where((m) => m.name.ilike(term));
     }
 
-    // Apply sorting
-    const isAsc = (query.sortOrder || 'desc').toLowerCase() === 'asc';
-    const sortBy = query.sortBy || 'createdAt';
-
-    if (sortBy === 'name') {
-      dbQuery = isAsc
-        ? dbQuery.orderBy((m) => m.name.asc())
-        : dbQuery.orderBy((m) => m.name.desc());
-    } else if (sortBy === 'sellingPrice') {
-      dbQuery = isAsc
-        ? dbQuery.orderBy((m) => m.sellingPrice.asc())
-        : dbQuery.orderBy((m) => m.sellingPrice.desc());
-    } else if (sortBy === 'createdAt') {
-      dbQuery = isAsc
-        ? dbQuery.orderBy((m) => m.createdAt.asc())
-        : dbQuery.orderBy((m) => m.createdAt.desc());
-    }
-
-    // Include batches to compute live stock and expiry
-    const allMatching = await dbQuery.include('batches').all();
-
-    // Map each item with computed stock
-    let items = allMatching.map((m) =>
-      this.mapMedicine(m as unknown as MedicineDbRow, extractBatches(m)),
-    );
-
-    // Filter by batchNumber search if applicable
-    if (query.search && query.search.trim()) {
-      const term = query.search.trim().toLowerCase();
-      items = items.filter(
-        (m) =>
-          m.name.toLowerCase().includes(term) ||
-          m.genericName.toLowerCase().includes(term) ||
-          m.strength.toLowerCase().includes(term) ||
-          m.manufacturer.toLowerCase().includes(term) ||
-          m.batches.some((b) => b.batchNumber.toLowerCase().includes(term)),
-      );
-    }
-
-    // Stock & Expiry filter
+    // Stock & Expiry filters derived directly from batches (Single Source of Truth)
     const now = new Date();
     const in90Days = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
 
-    if (query.stockFilter === 'low') {
-      items = items.filter(
-        (m) => m.currentStock > 0 && m.currentStock <= m.minStockAlert,
+    if (query.stockFilter === 'out') {
+      // Out of stock: find medicines with NO batch with stock > 0
+      const inStockBatches = await this.prisma.medicineBatch
+        .where((b) => b.stock.gt(0))
+        .select('medicineId')
+        .all();
+      const inStockIds = Array.from(
+        new Set(inStockBatches.map((b) => b.medicineId)),
       );
-    } else if (query.stockFilter === 'out') {
-      items = items.filter((m) => m.currentStock <= 0);
+      dbQuery = dbQuery.where((m) => m.id.notIn(inStockIds));
     } else if (query.stockFilter === 'expiring') {
-      items = items.filter((m) =>
-        m.batches.some((b) => {
-          const exp = new Date(b.expiryDate);
-          return b.stock > 0 && exp >= now && exp <= in90Days;
-        }),
+      // Medicines that have batches expiring within 90 days with remaining stock
+      const expiringBatches = await this.prisma.medicineBatch
+        .where((b, { fns }) =>
+          fns.and(
+            b.stock.gt(0),
+            b.expiryDate.gte(now),
+            b.expiryDate.lte(in90Days),
+          ),
+        )
+        .select('medicineId')
+        .all();
+      const expiringIds = Array.from(
+        new Set(expiringBatches.map((b) => b.medicineId)),
       );
+      dbQuery = dbQuery.where((m) => m.id.in(expiringIds));
     } else if (query.stockFilter === 'expired') {
-      items = items.filter((m) =>
-        m.batches.some((b) => {
-          const exp = new Date(b.expiryDate);
-          return b.stock > 0 && exp < now;
-        }),
+      // Medicines that have batches with remaining stock that already expired
+      const expiredBatches = await this.prisma.medicineBatch
+        .where((b, { fns }) => fns.and(b.stock.gt(0), b.expiryDate.lt(now)))
+        .select('medicineId')
+        .all();
+      const expiredIds = Array.from(
+        new Set(expiredBatches.map((b) => b.medicineId)),
       );
+      dbQuery = dbQuery.where((m) => m.id.in(expiredIds));
+    } else if (query.stockFilter === 'low') {
+      // Low stock: sum of batches > 0 and <= minStockAlert
+      const positiveBatches = await this.prisma.medicineBatch
+        .where((b) => b.stock.gt(0))
+        .select('medicineId', 'stock')
+        .all();
+
+      const stockMap = new Map<string, number>();
+      for (const b of positiveBatches) {
+        stockMap.set(b.medicineId, (stockMap.get(b.medicineId) || 0) + b.stock);
+      }
+
+      const candidateMeds = await this.prisma.medicine
+        .where({ isDeleted: false, isActive: true })
+        .select('id', 'minStockAlert')
+        .all();
+
+      const lowStockIds = candidateMeds
+        .filter((m) => {
+          const totalStock = stockMap.get(m.id) || 0;
+          return totalStock > 0 && totalStock <= m.minStockAlert;
+        })
+        .map((m) => m.id);
+
+      dbQuery = dbQuery.where((m) => m.id.in(lowStockIds));
     }
 
-    // Sort by currentStock if requested
-    if (sortBy === 'currentStock') {
-      items.sort((a, b) =>
-        isAsc
-          ? a.currentStock - b.currentStock
-          : b.currentStock - a.currentStock,
-      );
-    }
+    // Sort order: Alphabetically by medicine brand name
+    const isAsc = (query.sortOrder || 'asc').toLowerCase() === 'asc';
+    const orderedQuery = isAsc
+      ? dbQuery.orderBy((m) => m.name.asc())
+      : dbQuery.orderBy((m) => m.name.desc());
 
-    const total = items.length;
-    const paginatedItems = items.slice(skip, skip + limit);
+    // Execute paginated slice and total count simultaneously in PostgreSQL
+    const [rawRows, totalResult] = await Promise.all([
+      orderedQuery.limit(limit).offset(skip).include('batches').all(),
+      dbQuery.aggregate((agg) => ({
+        count: agg.count(),
+      })),
+    ]);
+
+    const total = Number(totalResult?.count || 0);
+    // Node.js only maps the exact 10 paginated rows returned by PostgreSQL
+    const data = rawRows.map((m) =>
+      this.mapMedicine(m as unknown as MedicineDbRow, extractBatches(m)),
+    );
 
     return {
-      data: paginatedItems,
+      data,
       meta: createPaginationMeta(total, page, limit),
     };
   }
 
   async getKpis(): Promise<MedicineKpiResponseDto> {
-    const medicines = await this.prisma.medicine
-      .where({ isDeleted: false })
-      .include('batches')
-      .all();
-
     const now = new Date();
     const in90Days = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
 
-    let lowStockCount = 0;
-    let outOfStockCount = 0;
-    let expiringSoonCount = 0;
-    let expiredCount = 0;
+    // Parallel aggregate queries in PostgreSQL
+    const [
+      totalCountResult,
+      activeMedicines,
+      positiveBatches,
+      expiringBatches,
+      expiredBatches,
+    ] = await Promise.all([
+      this.prisma.medicine
+        .where({ isDeleted: false })
+        .aggregate((a) => ({ count: a.count() })),
+      this.prisma.medicine
+        .where({ isDeleted: false, isActive: true })
+        .select('id', 'minStockAlert')
+        .all(),
+      this.prisma.medicineBatch
+        .where((b) => b.stock.gt(0))
+        .select('medicineId', 'stock')
+        .all(),
+      this.prisma.medicineBatch
+        .where((b, { fns }) =>
+          fns.and(
+            b.stock.gt(0),
+            b.expiryDate.gte(now),
+            b.expiryDate.lte(in90Days),
+          ),
+        )
+        .select('medicineId')
+        .all(),
+      this.prisma.medicineBatch
+        .where((b, { fns }) => fns.and(b.stock.gt(0), b.expiryDate.lt(now)))
+        .select('medicineId')
+        .all(),
+    ]);
 
-    for (const med of medicines) {
-      if (!med.isActive) continue;
-
-      const batches = extractBatches(med);
-      const currentStock = batches.reduce(
-        (sum: number, b: MedicineBatchDbRow) => sum + Math.max(0, b.stock),
-        0,
-      );
-
-      if (currentStock <= 0) {
-        outOfStockCount++;
-      } else if (currentStock <= med.minStockAlert) {
-        lowStockCount++;
-      }
-
-      const hasExpiringBatch = batches.some((b: MedicineBatchDbRow) => {
-        const exp = new Date(b.expiryDate);
-        return b.stock > 0 && exp >= now && exp <= in90Days;
-      });
-
-      const hasExpiredBatch = batches.some((b: MedicineBatchDbRow) => {
-        const exp = new Date(b.expiryDate);
-        return b.stock > 0 && exp < now;
-      });
-
-      if (hasExpiringBatch) expiringSoonCount++;
-      if (hasExpiredBatch) expiredCount++;
+    // Compute stock per active medicine
+    const stockMap = new Map<string, number>();
+    for (const b of positiveBatches) {
+      stockMap.set(b.medicineId, (stockMap.get(b.medicineId) || 0) + b.stock);
     }
 
+    let lowStockCount = 0;
+    let outOfStockCount = 0;
+
+    for (const med of activeMedicines) {
+      const stock = stockMap.get(med.id) || 0;
+      if (stock <= 0) {
+        outOfStockCount++;
+      } else if (stock <= med.minStockAlert) {
+        lowStockCount++;
+      }
+    }
+
+    const expiringSoonCount = new Set(expiringBatches.map((b) => b.medicineId))
+      .size;
+    const expiredCount = new Set(expiredBatches.map((b) => b.medicineId)).size;
+
     return {
-      totalCatalogue: medicines.length,
+      totalCatalogue: Number(totalCountResult?.count || 0),
       lowStockCount,
       outOfStockCount,
       expiringSoonCount,
@@ -316,8 +375,9 @@ export class MedicinesService {
     const defaultExpiry = dto.expiryDate
       ? new Date(dto.expiryDate)
       : twoYearsLater;
+    const mfgDate = dto.mfgDate ? new Date(dto.mfgDate) : null;
 
-    // 1. Create Medicine record
+    // 1. Create Medicine master record (Option A: no redundant currentStock column)
     const createdMedicine = await this.prisma.medicine.create({
       name: dto.name.trim(),
       genericName: dto.genericName.trim(),
@@ -341,6 +401,7 @@ export class MedicinesService {
         medicineId: createdMedicine.id,
         batchNumber: defaultBatchNumber,
         expiryDate: defaultExpiry,
+        mfgDate,
         stock: initialStock,
       });
       createdBatch = b;
@@ -441,7 +502,7 @@ export class MedicinesService {
     const mfgDate = dto.mfgDate ? new Date(dto.mfgDate) : null;
     const quantity = Number(dto.quantity);
 
-    // Check if batch with this batchNumber already exists for this medicine
+    // Single Source of Truth: update or create batch in MedicineBatch
     const existingBatches: MedicineBatchDbRow[] = extractBatches(existing);
     const match = existingBatches.find(
       (b) => b.batchNumber.toLowerCase() === batchNumber.toLowerCase(),

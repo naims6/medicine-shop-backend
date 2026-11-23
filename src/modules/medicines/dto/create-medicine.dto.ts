@@ -75,4 +75,8 @@ export class CreateMedicineDto {
   @IsOptional()
   @IsString()
   expiryDate?: string;
+
+  @IsOptional()
+  @IsString()
+  mfgDate?: string;
 }
