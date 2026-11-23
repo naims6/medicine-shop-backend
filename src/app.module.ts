@@ -4,6 +4,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { MedicinesModule } from './modules/medicines/medicines.module.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 
@@ -19,6 +20,7 @@ import { AppService } from './app.service.js';
     PrismaModule,
     UsersModule,
     AuthModule,
+    MedicinesModule,
   ],
   controllers: [AppController],
   providers: [

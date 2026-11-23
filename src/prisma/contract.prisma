@@ -12,3 +12,45 @@ model User {
   createdAt DateTime           @default(now()) @onCreate(now())
   updatedAt temporal.UpdatedAt
 }
+
+model Medicine {
+  id            String             @id @onCreate(uuid())
+  name          String
+  genericName   String
+  strength      String
+  dosageForm    String
+  manufacturer  String
+  category      String
+  sellingPrice  Float
+  unit          String
+  shelfLocation String?
+  minStockAlert Int                @default(20)
+  isActive      Boolean            @default(true)
+  isDeleted     Boolean            @default(false)
+  createdAt     DateTime           @default(now()) @onCreate(now())
+  updatedAt     temporal.UpdatedAt
+
+  batches       MedicineBatch[]
+
+  @@index([isDeleted])
+  @@index([category])
+  @@index([manufacturer])
+}
+
+model MedicineBatch {
+  id          String             @id @onCreate(uuid())
+  medicineId  String
+  batchNumber String
+  expiryDate  DateTime
+  mfgDate     DateTime?
+  stock       Int                @default(0)
+  createdAt   DateTime           @default(now()) @onCreate(now())
+  updatedAt   temporal.UpdatedAt
+
+  medicine    Medicine           @relation(fields: [medicineId], references: [id])
+
+  @@index([medicineId])
+  @@index([expiryDate])
+  @@index([batchNumber])
+}
+
