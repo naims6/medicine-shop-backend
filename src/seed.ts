@@ -338,7 +338,7 @@ async function seed() {
           discountValue: '0.00',
           discountAmount: '0.00',
           totalAmount: item.total.toFixed(2),
-          paymentMethod: item.method,
+          paymentMethod: item.method as 'Cash' | 'Card' | 'Mobile' | 'Owing',
           amountReceived: amtRecv.toFixed(2),
           changeAmount: '0.00',
           dueAmount: dueAmt.toFixed(2),

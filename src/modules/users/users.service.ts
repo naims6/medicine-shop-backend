@@ -9,7 +9,7 @@ import {
   createPaginationMeta,
 } from '../../common/dto/pagination.dto.js';
 import type { PaginatedResult } from '../../common/interfaces/api-response.interface.js';
-import { UserStatus } from '../../common/types/index.js';
+import { Role, UserStatus } from '../../common/types/index.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { Models } from '../../prisma/contract.d.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
@@ -52,12 +52,21 @@ export class UsersService {
 
     const hashedPassword = await bcrypt.hash(dto.password, 10);
 
+    const roleValue = (
+      dto.role.toLowerCase() === 'admin' ? Role.ADMIN : Role.SALESMAN
+    ) as 'Admin' | 'Salesman';
+    const statusValue = (
+      dto.status?.toLowerCase() === 'inactive'
+        ? UserStatus.INACTIVE
+        : UserStatus.ACTIVE
+    ) as 'Active' | 'Inactive';
+
     const created = await this.prisma.user.create({
       name: dto.name.trim(),
       email: cleanEmail,
       password: hashedPassword,
-      role: dto.role,
-      status: dto.status ?? UserStatus.ACTIVE,
+      role: roleValue,
+      status: statusValue,
       phone: dto.phone?.trim() ?? null,
       isDeleted: false,
     });
@@ -98,11 +107,15 @@ export class UsersService {
     }
 
     if (dto.role !== undefined) {
-      dataToUpdate.role = dto.role;
+      dataToUpdate.role =
+        dto.role.toLowerCase() === 'admin' ? Role.ADMIN : Role.SALESMAN;
     }
 
     if (dto.status !== undefined) {
-      dataToUpdate.status = dto.status;
+      dataToUpdate.status =
+        dto.status.toLowerCase() === 'inactive'
+          ? UserStatus.INACTIVE
+          : UserStatus.ACTIVE;
     }
 
     if (dto.phone !== undefined) {

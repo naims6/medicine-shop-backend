@@ -12,68 +12,89 @@ export class DashboardService {
   constructor(private readonly prisma: PrismaService) {}
 
   async getSummary(): Promise<DashboardSummaryResponseDto> {
-    const allSales = await this.prisma.sale
-      .where({ status: 'completed' })
-      .all();
-
     const now = new Date();
     const startOfToday = new Date(
       now.getFullYear(),
       now.getMonth(),
       now.getDate(),
-    ).getTime();
-    const startOf7Days = now.getTime() - 7 * 24 * 60 * 60 * 1000;
-    const startOf30Days = now.getTime() - 30 * 24 * 60 * 60 * 1000;
+      0,
+      0,
+      0,
+      0,
+    );
+    const startOf7Days = new Date(startOfToday);
+    startOf7Days.setDate(startOf7Days.getDate() - 6);
 
-    let todaySalesAmount = 0;
-    let todayTransactionsCount = 0;
-    let weeklySalesAmount = 0;
-    let weeklyTransactionsCount = 0;
-    let monthlySalesAmount = 0;
-    let monthlyTransactionsCount = 0;
-    let totalOwingAmount = 0;
-    let owingTransactionsCount = 0;
-    let totalRevenue = 0;
+    const startOf30Days = new Date(startOfToday);
+    startOf30Days.setDate(startOf30Days.getDate() - 29);
 
-    for (const sale of allSales) {
-      const amt = Number(sale.totalAmount);
-      const due = Number(sale.dueAmount);
-      const saleTime = new Date(sale.createdAt).getTime();
+    // Parallel database aggregations — no full table scans into memory
+    const [todayAgg, weeklyAgg, monthlyAgg, totalAgg, owingAgg] =
+      await Promise.all([
+        this.prisma.sale
+          .where({ status: 'completed' })
+          .where((s) => s.createdAt.gte(startOfToday))
+          .aggregate((agg) => ({
+            amount: agg.sum('totalAmount'),
+            count: agg.count(),
+          })),
+        this.prisma.sale
+          .where({ status: 'completed' })
+          .where((s) => s.createdAt.gte(startOf7Days))
+          .aggregate((agg) => ({
+            amount: agg.sum('totalAmount'),
+            count: agg.count(),
+          })),
+        this.prisma.sale
+          .where({ status: 'completed' })
+          .where((s) => s.createdAt.gte(startOf30Days))
+          .aggregate((agg) => ({
+            amount: agg.sum('totalAmount'),
+            count: agg.count(),
+          })),
+        this.prisma.sale.where({ status: 'completed' }).aggregate((agg) => ({
+          amount: agg.sum('totalAmount'),
+          count: agg.count(),
+        })),
+        this.prisma.sale
+          .where({ status: 'completed' })
+          .where((s) => s.dueAmount.gt('0'))
+          .aggregate((agg) => ({
+            amount: agg.sum('dueAmount'),
+            count: agg.count(),
+          })),
+      ]);
 
-      totalRevenue += amt;
+    const todaySalesAmount =
+      Math.round(Number(todayAgg?.amount ?? 0) * 100) / 100;
+    const todayTransactionsCount = Number(todayAgg?.count ?? 0);
 
-      if (due > 0) {
-        totalOwingAmount += due;
-        owingTransactionsCount += 1;
-      }
+    const weeklySalesAmount =
+      Math.round(Number(weeklyAgg?.amount ?? 0) * 100) / 100;
+    const weeklyTransactionsCount = Number(weeklyAgg?.count ?? 0);
 
-      if (saleTime >= startOfToday) {
-        todaySalesAmount += amt;
-        todayTransactionsCount += 1;
-      }
+    const monthlySalesAmount =
+      Math.round(Number(monthlyAgg?.amount ?? 0) * 100) / 100;
+    const monthlyTransactionsCount = Number(monthlyAgg?.count ?? 0);
 
-      if (saleTime >= startOf7Days) {
-        weeklySalesAmount += amt;
-        weeklyTransactionsCount += 1;
-      }
+    const totalOwingAmount =
+      Math.round(Number(owingAgg?.amount ?? 0) * 100) / 100;
+    const owingTransactionsCount = Number(owingAgg?.count ?? 0);
 
-      if (saleTime >= startOf30Days) {
-        monthlySalesAmount += amt;
-        monthlyTransactionsCount += 1;
-      }
-    }
+    const totalRevenue = Math.round(Number(totalAgg?.amount ?? 0) * 100) / 100;
+    const totalTransactions = Number(totalAgg?.count ?? 0);
 
     return {
-      todaySalesAmount: Math.round(todaySalesAmount * 100) / 100,
+      todaySalesAmount,
       todayTransactionsCount,
-      weeklySalesAmount: Math.round(weeklySalesAmount * 100) / 100,
+      weeklySalesAmount,
       weeklyTransactionsCount,
-      monthlySalesAmount: Math.round(monthlySalesAmount * 100) / 100,
+      monthlySalesAmount,
       monthlyTransactionsCount,
-      totalOwingAmount: Math.round(totalOwingAmount * 100) / 100,
+      totalOwingAmount,
       owingTransactionsCount,
-      totalTransactions: allSales.length,
-      totalRevenue: Math.round(totalRevenue * 100) / 100,
+      totalTransactions,
+      totalRevenue,
     };
   }
 
@@ -136,12 +157,10 @@ export class DashboardService {
     const cursor = new Date(startDate);
 
     while (cursor <= endDate) {
-      const dateKey = cursor.toISOString().split('T')[0];
+      const dateKey = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-${String(cursor.getDate()).padStart(2, '0')}`;
       const weekday = cursor.toLocaleDateString('en-US', { weekday: 'short' });
       const dayNum = cursor.getDate();
       const monthShort = cursor.toLocaleDateString('en-US', { month: 'short' });
-
-      // If limit is larger than 7 (e.g. 20 or 30 days), use "23 Nov" for clarity
       const label = limit > 7 ? `${dayNum} ${monthShort}` : weekday;
 
       pointsMap.set(dateKey, {
@@ -154,19 +173,27 @@ export class DashboardService {
       cursor.setDate(cursor.getDate() + 1);
     }
 
-    // Query sales within range
-    const sales = await this.prisma.sale
-      .where({ status: 'completed' })
-      .where((s, { fns }) =>
-        fns.and(s.createdAt.gte(startDate), s.createdAt.lte(endDate)),
-      )
-      .all();
+    // Parallel fetch: projected rows (createdAt, totalAmount only) + earlier count
+    const [sales, earlierResult] = await Promise.all([
+      this.prisma.sale
+        .where({ status: 'completed' })
+        .where((s, { fns }) =>
+          fns.and(s.createdAt.gte(startDate), s.createdAt.lte(endDate)),
+        )
+        .select('createdAt', 'totalAmount')
+        .all(),
+      this.prisma.sale
+        .where({ status: 'completed' })
+        .where((s) => s.createdAt.lt(startDate))
+        .aggregate((agg) => ({ count: agg.count() })),
+    ]);
 
     let totalRevenue = 0;
     let totalOrders = 0;
 
     for (const s of sales) {
-      const dateKey = new Date(s.createdAt).toISOString().split('T')[0];
+      const d = new Date(s.createdAt);
+      const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       if (pointsMap.has(dateKey)) {
         const pt = pointsMap.get(dateKey)!;
         const amt = Number(s.totalAmount);
@@ -176,12 +203,6 @@ export class DashboardService {
         totalOrders += 1;
       }
     }
-
-    // Check if there are earlier sales to enable "hasPrevious"
-    const earlierResult = await this.prisma.sale
-      .where({ status: 'completed' })
-      .where((s) => s.createdAt.lt(startDate))
-      .aggregate((agg) => ({ count: agg.count() }));
 
     const earlierCount = Number(earlierResult?.count || 0);
     const points = Array.from(pointsMap.values());
@@ -232,10 +253,9 @@ export class DashboardService {
       }
     } else {
       const offsetMonths = (page - 1) * limit;
-      const endYear = now.getFullYear();
       const endMonth = now.getMonth() - offsetMonths;
       const endD = new Date(
-        Date.UTC(endYear, endMonth + 1, 0, 23, 59, 59, 999),
+        Date.UTC(now.getFullYear(), endMonth + 1, 0, 23, 59, 59, 999),
       );
 
       const startD = new Date(
@@ -253,12 +273,12 @@ export class DashboardService {
       startDate = startD;
       endDate = endD;
 
-      const cursor = new Date(startDate);
-      while (cursor <= endDate) {
-        const y = cursor.getUTCFullYear();
-        const m = cursor.getUTCMonth();
+      const cursorMonth = new Date(startDate);
+      while (cursorMonth <= endDate) {
+        const y = cursorMonth.getUTCFullYear();
+        const m = cursorMonth.getUTCMonth();
         const monthKey = `${y}-${String(m + 1).padStart(2, '0')}`;
-        const monthName = cursor.toLocaleDateString('en-US', {
+        const monthName = cursorMonth.toLocaleDateString('en-US', {
           month: 'short',
           year: '2-digit',
         });
@@ -270,16 +290,24 @@ export class DashboardService {
           count: 0,
         });
 
-        cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+        cursorMonth.setUTCMonth(cursorMonth.getUTCMonth() + 1);
       }
     }
 
-    const sales = await this.prisma.sale
-      .where({ status: 'completed' })
-      .where((s, { fns }) =>
-        fns.and(s.createdAt.gte(startDate), s.createdAt.lte(endDate)),
-      )
-      .all();
+    // Parallel fetch: projected rows (createdAt, totalAmount only) + earlier count
+    const [sales, earlierResult] = await Promise.all([
+      this.prisma.sale
+        .where({ status: 'completed' })
+        .where((s, { fns }) =>
+          fns.and(s.createdAt.gte(startDate), s.createdAt.lte(endDate)),
+        )
+        .select('createdAt', 'totalAmount')
+        .all(),
+      this.prisma.sale
+        .where({ status: 'completed' })
+        .where((s) => s.createdAt.lt(startDate))
+        .aggregate((agg) => ({ count: agg.count() })),
+    ]);
 
     let totalRevenue = 0;
     let totalOrders = 0;
@@ -296,11 +324,6 @@ export class DashboardService {
         totalOrders += 1;
       }
     }
-
-    const earlierResult = await this.prisma.sale
-      .where({ status: 'completed' })
-      .where((s) => s.createdAt.lt(startDate))
-      .aggregate((agg) => ({ count: agg.count() }));
 
     const earlierCount = Number(earlierResult?.count || 0);
     const points = Array.from(pointsMap.values());

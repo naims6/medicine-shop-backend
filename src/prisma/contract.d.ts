@@ -23,7 +23,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'55f43a2cdd2cf59a59a3f890f0159ca4e2948a33ea24127102c901bd436fcbdd'>;
+  StorageHashBase<'1bf57e2e221bc39ed293193b01edc51d7d7b81856d821c22f1bc86f9724ded25'>;
 export type ExecutionHash =
   ExecutionHashBase<'a9677bab3dc59f21105d09450074a40121c61cb6d5463f7f039546f6091359f5'>;
 export type ProfileHash =
@@ -275,7 +275,40 @@ type DefaultLiteralValue<CodecId extends string, Encoded> = CodecId extends keyo
   : Encoded;
 type ParameterizedOutputTypeFunctions = PgParameterizedOutputTypes;
 
-type FieldTypeOverrides = {};
+type FieldTypeOverrides = {
+  readonly public: {
+    readonly models: {
+      readonly Sale: {
+        readonly discountType: {
+          readonly output: 'percentage' | 'fixed';
+          readonly input: 'percentage' | 'fixed';
+        };
+        readonly dueStatus: {
+          readonly output: 'cleared' | 'partially_paid' | 'unpaid';
+          readonly input: 'cleared' | 'partially_paid' | 'unpaid';
+        };
+        readonly paymentMethod: {
+          readonly output: 'Cash' | 'Card' | 'Mobile' | 'Owing';
+          readonly input: 'Cash' | 'Card' | 'Mobile' | 'Owing';
+        };
+        readonly status: {
+          readonly output: 'completed' | 'cancelled';
+          readonly input: 'completed' | 'cancelled';
+        };
+      };
+      readonly User: {
+        readonly role: {
+          readonly output: 'Admin' | 'Salesman';
+          readonly input: 'Admin' | 'Salesman';
+        };
+        readonly status: {
+          readonly output: 'Active' | 'Inactive';
+          readonly input: 'Active' | 'Inactive';
+        };
+      };
+    };
+  };
+};
 export type FieldOutputTypes = FieldTypesFromDomain<
   ContractBase['domain']['namespaces'],
   CodecTypes,
@@ -292,7 +325,38 @@ export type FieldInputTypes = FieldTypesFromDomain<
   'input',
   ContractBase['storage']['namespaces']
 >;
-type ColumnTypeOverrides = {};
+type ColumnTypeOverrides = {
+  readonly public: {
+    readonly Sale: {
+      readonly discountType: {
+        readonly output: 'percentage' | 'fixed';
+        readonly input: 'percentage' | 'fixed';
+      };
+      readonly dueStatus: {
+        readonly output: 'cleared' | 'partially_paid' | 'unpaid';
+        readonly input: 'cleared' | 'partially_paid' | 'unpaid';
+      };
+      readonly paymentMethod: {
+        readonly output: 'Cash' | 'Card' | 'Mobile' | 'Owing';
+        readonly input: 'Cash' | 'Card' | 'Mobile' | 'Owing';
+      };
+      readonly status: {
+        readonly output: 'completed' | 'cancelled';
+        readonly input: 'completed' | 'cancelled';
+      };
+    };
+    readonly User: {
+      readonly role: {
+        readonly output: 'Admin' | 'Salesman';
+        readonly input: 'Admin' | 'Salesman';
+      };
+      readonly status: {
+        readonly output: 'Active' | 'Inactive';
+        readonly input: 'Active' | 'Inactive';
+      };
+    };
+  };
+};
 export type StorageColumnTypes = ColumnTypesFromStorage<
   ContractBase['storage'],
   CodecTypes,
@@ -621,6 +685,12 @@ type ContractBase = Omit<
                   readonly unique: false;
                 },
                 {
+                  readonly name: 'MedicineBatch_medicineId_expiryDate_idx_c49939bb';
+                  readonly prefix: 'MedicineBatch_medicineId_expiryDate_idx';
+                  readonly columns: readonly ['medicineId', 'expiryDate'];
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'MedicineBatch_medicineId_idx_72456445';
                   readonly prefix: 'MedicineBatch_medicineId_idx';
                   readonly columns: readonly ['medicineId'];
@@ -842,6 +912,12 @@ type ContractBase = Omit<
                   readonly columns: readonly ['paymentMethod'];
                   readonly unique: false;
                 },
+                {
+                  readonly name: 'Sale_status_createdAt_idx_58610442';
+                  readonly prefix: 'Sale_status_createdAt_idx';
+                  readonly columns: readonly ['status', 'createdAt'];
+                  readonly unique: false;
+                },
               ];
               foreignKeys: readonly [];
             };
@@ -1036,6 +1112,32 @@ type ContractBase = Omit<
               uniques: readonly [{ readonly columns: readonly ['email'] }];
               indexes: readonly [];
               foreignKeys: readonly [];
+            };
+          };
+          readonly valueSet: {
+            readonly DiscountType: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['percentage', 'fixed'];
+            };
+            readonly DueStatus: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['cleared', 'partially_paid', 'unpaid'];
+            };
+            readonly PaymentMethod: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['Cash', 'Card', 'Mobile', 'Owing'];
+            };
+            readonly SaleStatus: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['completed', 'cancelled'];
+            };
+            readonly UserRole: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['Admin', 'Salesman'];
+            };
+            readonly UserStatus: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['Active', 'Inactive'];
             };
           };
         };
@@ -1584,6 +1686,82 @@ type ContractBase = Omit<
               };
             };
           };
+        };
+        readonly enum: {
+          readonly DiscountType: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'percentage'; readonly value: 'percentage' },
+              { readonly name: 'fixed'; readonly value: 'fixed' },
+            ];
+          };
+          readonly DueStatus: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'cleared'; readonly value: 'cleared' },
+              { readonly name: 'partially_paid'; readonly value: 'partially_paid' },
+              { readonly name: 'unpaid'; readonly value: 'unpaid' },
+            ];
+          };
+          readonly PaymentMethod: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'Cash'; readonly value: 'Cash' },
+              { readonly name: 'Card'; readonly value: 'Card' },
+              { readonly name: 'Mobile'; readonly value: 'Mobile' },
+              { readonly name: 'Owing'; readonly value: 'Owing' },
+            ];
+          };
+          readonly SaleStatus: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'completed'; readonly value: 'completed' },
+              { readonly name: 'cancelled'; readonly value: 'cancelled' },
+            ];
+          };
+          readonly UserRole: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'Admin'; readonly value: 'Admin' },
+              { readonly name: 'Salesman'; readonly value: 'Salesman' },
+            ];
+          };
+          readonly UserStatus: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'Active'; readonly value: 'Active' },
+              { readonly name: 'Inactive'; readonly value: 'Inactive' },
+            ];
+          };
+        };
+        readonly enumMemberTypes?: {
+          readonly DiscountType: readonly [
+            { readonly name: 'percentage'; readonly value: 'percentage' },
+            { readonly name: 'fixed'; readonly value: 'fixed' },
+          ];
+          readonly DueStatus: readonly [
+            { readonly name: 'cleared'; readonly value: 'cleared' },
+            { readonly name: 'partially_paid'; readonly value: 'partially_paid' },
+            { readonly name: 'unpaid'; readonly value: 'unpaid' },
+          ];
+          readonly PaymentMethod: readonly [
+            { readonly name: 'Cash'; readonly value: 'Cash' },
+            { readonly name: 'Card'; readonly value: 'Card' },
+            { readonly name: 'Mobile'; readonly value: 'Mobile' },
+            { readonly name: 'Owing'; readonly value: 'Owing' },
+          ];
+          readonly SaleStatus: readonly [
+            { readonly name: 'completed'; readonly value: 'completed' },
+            { readonly name: 'cancelled'; readonly value: 'cancelled' },
+          ];
+          readonly UserRole: readonly [
+            { readonly name: 'Admin'; readonly value: 'Admin' },
+            { readonly name: 'Salesman'; readonly value: 'Salesman' },
+          ];
+          readonly UserStatus: readonly [
+            { readonly name: 'Active'; readonly value: 'Active' },
+            { readonly name: 'Inactive'; readonly value: 'Inactive' },
+          ];
         };
       };
     };

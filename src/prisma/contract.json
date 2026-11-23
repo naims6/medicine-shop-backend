@@ -28,6 +28,98 @@
   "domain": {
     "namespaces": {
       "public": {
+        "enum": {
+          "DiscountType": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "percentage",
+                "value": "percentage"
+              },
+              {
+                "name": "fixed",
+                "value": "fixed"
+              }
+            ]
+          },
+          "DueStatus": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "cleared",
+                "value": "cleared"
+              },
+              {
+                "name": "partially_paid",
+                "value": "partially_paid"
+              },
+              {
+                "name": "unpaid",
+                "value": "unpaid"
+              }
+            ]
+          },
+          "PaymentMethod": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "Cash",
+                "value": "Cash"
+              },
+              {
+                "name": "Card",
+                "value": "Card"
+              },
+              {
+                "name": "Mobile",
+                "value": "Mobile"
+              },
+              {
+                "name": "Owing",
+                "value": "Owing"
+              }
+            ]
+          },
+          "SaleStatus": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "completed",
+                "value": "completed"
+              },
+              {
+                "name": "cancelled",
+                "value": "cancelled"
+              }
+            ]
+          },
+          "UserRole": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "Admin",
+                "value": "Admin"
+              },
+              {
+                "name": "Salesman",
+                "value": "Salesman"
+              }
+            ]
+          },
+          "UserStatus": {
+            "codecId": "pg/text@1",
+            "members": [
+              {
+                "name": "Active",
+                "value": "Active"
+              },
+              {
+                "name": "Inactive",
+                "value": "Inactive"
+              }
+            ]
+          }
+        },
         "models": {
           "Medicine": {
             "fields": {
@@ -419,6 +511,12 @@
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "DiscountType",
+                  "namespaceId": "public",
+                  "plane": "domain"
                 }
               },
               "discountValue": {
@@ -448,6 +546,12 @@
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "DueStatus",
+                  "namespaceId": "public",
+                  "plane": "domain"
                 }
               },
               "id": {
@@ -476,6 +580,12 @@
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "PaymentMethod",
+                  "namespaceId": "public",
+                  "plane": "domain"
                 }
               },
               "status": {
@@ -483,6 +593,12 @@
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "SaleStatus",
+                  "namespaceId": "public",
+                  "plane": "domain"
                 }
               },
               "subtotal": {
@@ -819,6 +935,12 @@
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "UserRole",
+                  "namespaceId": "public",
+                  "plane": "domain"
                 }
               },
               "status": {
@@ -826,6 +948,12 @@
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
+                },
+                "valueSet": {
+                  "entityKind": "enum",
+                  "entityName": "UserStatus",
+                  "namespaceId": "public",
+                  "plane": "domain"
                 }
               },
               "updatedAt": {
@@ -1119,6 +1247,15 @@
                 },
                 {
                   "columns": [
+                    "medicineId",
+                    "expiryDate"
+                  ],
+                  "name": "MedicineBatch_medicineId_expiryDate_idx_c49939bb",
+                  "prefix": "MedicineBatch_medicineId_expiryDate_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
                     "medicineId"
                   ],
                   "name": "MedicineBatch_medicineId_idx_72456445",
@@ -1134,6 +1271,28 @@
               "uniques": []
             },
             "Sale": {
+              "checks": [
+                {
+                  "expression": "\"discountType\" IN ('percentage', 'fixed')",
+                  "name": "Sale_discountType_check_60789bc4",
+                  "prefix": "Sale_discountType_check"
+                },
+                {
+                  "expression": "\"dueStatus\" IN ('cleared', 'partially_paid', 'unpaid')",
+                  "name": "Sale_dueStatus_check_dc94a280",
+                  "prefix": "Sale_dueStatus_check"
+                },
+                {
+                  "expression": "\"paymentMethod\" IN ('Cash', 'Card', 'Mobile', 'Owing')",
+                  "name": "Sale_paymentMethod_check_91365771",
+                  "prefix": "Sale_paymentMethod_check"
+                },
+                {
+                  "expression": "\"status\" IN ('completed', 'cancelled')",
+                  "name": "Sale_status_check_b4f3725a",
+                  "prefix": "Sale_status_check"
+                }
+              ],
               "columns": {
                 "amountReceived": {
                   "codecId": "pg/numeric@1",
@@ -1213,7 +1372,13 @@
                     "kind": "literal",
                     "value": "percentage"
                   },
-                  "nullable": false
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "DiscountType",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
                 },
                 "discountValue": {
                   "codecId": "pg/numeric@1",
@@ -1248,7 +1413,13 @@
                     "kind": "literal",
                     "value": "cleared"
                   },
-                  "nullable": false
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "DueStatus",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
                 },
                 "id": {
                   "codecId": "pg/text@1",
@@ -1272,7 +1443,13 @@
                     "kind": "literal",
                     "value": "Cash"
                   },
-                  "nullable": false
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "PaymentMethod",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
                 },
                 "status": {
                   "codecId": "pg/text@1",
@@ -1281,7 +1458,13 @@
                     "kind": "literal",
                     "value": "completed"
                   },
-                  "nullable": false
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "SaleStatus",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
                 },
                 "subtotal": {
                   "codecId": "pg/numeric@1",
@@ -1343,6 +1526,15 @@
                   ],
                   "name": "Sale_paymentMethod_idx_25bac06e",
                   "prefix": "Sale_paymentMethod_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "status",
+                    "createdAt"
+                  ],
+                  "name": "Sale_status_createdAt_idx_58610442",
+                  "prefix": "Sale_status_createdAt_idx",
                   "unique": false
                 }
               ],
@@ -1492,6 +1684,18 @@
               "uniques": []
             },
             "User": {
+              "checks": [
+                {
+                  "expression": "\"role\" IN ('Admin', 'Salesman')",
+                  "name": "User_role_check_67995703",
+                  "prefix": "User_role_check"
+                },
+                {
+                  "expression": "\"status\" IN ('Active', 'Inactive')",
+                  "name": "User_status_check_cf0b2206",
+                  "prefix": "User_status_check"
+                }
+              ],
               "columns": {
                 "createdAt": {
                   "codecId": "pg/timestamptz-date@1",
@@ -1550,7 +1754,13 @@
                     "kind": "literal",
                     "value": "Salesman"
                   },
-                  "nullable": false
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "UserRole",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
                 },
                 "status": {
                   "codecId": "pg/text@1",
@@ -1559,7 +1769,13 @@
                     "kind": "literal",
                     "value": "Active"
                   },
-                  "nullable": false
+                  "nullable": false,
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "UserStatus",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
                 },
                 "updatedAt": {
                   "codecId": "pg/timestamptz-date@1",
@@ -1585,13 +1801,60 @@
                 }
               ]
             }
+          },
+          "valueSet": {
+            "DiscountType": {
+              "kind": "valueSet",
+              "values": [
+                "percentage",
+                "fixed"
+              ]
+            },
+            "DueStatus": {
+              "kind": "valueSet",
+              "values": [
+                "cleared",
+                "partially_paid",
+                "unpaid"
+              ]
+            },
+            "PaymentMethod": {
+              "kind": "valueSet",
+              "values": [
+                "Cash",
+                "Card",
+                "Mobile",
+                "Owing"
+              ]
+            },
+            "SaleStatus": {
+              "kind": "valueSet",
+              "values": [
+                "completed",
+                "cancelled"
+              ]
+            },
+            "UserRole": {
+              "kind": "valueSet",
+              "values": [
+                "Admin",
+                "Salesman"
+              ]
+            },
+            "UserStatus": {
+              "kind": "valueSet",
+              "values": [
+                "Active",
+                "Inactive"
+              ]
+            }
           }
         },
         "id": "public",
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "55f43a2cdd2cf59a59a3f890f0159ca4e2948a33ea24127102c901bd436fcbdd"
+    "storageHash": "1bf57e2e221bc39ed293193b01edc51d7d7b81856d821c22f1bc86f9724ded25"
   },
   "execution": {
     "executionHash": "a9677bab3dc59f21105d09450074a40121c61cb6d5463f7f039546f6091359f5",

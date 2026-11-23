@@ -1,12 +1,45 @@
 // use prisma-8
 
+enum UserRole {
+  Admin    = "Admin"
+  Salesman = "Salesman"
+}
+
+enum UserStatus {
+  Active   = "Active"
+  Inactive = "Inactive"
+}
+
+enum PaymentMethod {
+  Cash   = "Cash"
+  Card   = "Card"
+  Mobile = "Mobile"
+  Owing  = "Owing"
+}
+
+enum DueStatus {
+  cleared        = "cleared"
+  partially_paid = "partially_paid"
+  unpaid         = "unpaid"
+}
+
+enum SaleStatus {
+  completed = "completed"
+  cancelled = "cancelled"
+}
+
+enum DiscountType {
+  percentage = "percentage"
+  fixed      = "fixed"
+}
+
 model User {
   id        Int                @id @default(autoincrement())
   name      String
   email     String             @unique
   password  String
-  role      String             @default("Salesman")
-  status    String             @default("Active")
+  role      UserRole           @default(Salesman)
+  status    UserStatus         @default(Active)
   phone     String?
   isDeleted Boolean            @default(false)
   createdAt DateTime           @default(now()) @onCreate(now())
@@ -49,7 +82,7 @@ model MedicineBatch {
 
   medicine    Medicine           @relation(fields: [medicineId], references: [id], onDelete: Cascade)
 
-  @@index([medicineId])
+  @@index([medicineId, expiryDate])
   @@index([expiryDate])
   @@index([batchNumber])
 }
@@ -63,22 +96,23 @@ model Sale {
   customerPhone  String?
   totalItems     Int                @default(0)
   subtotal       Decimal(precision: 10, scale: 2)
-  discountType   String             @default("percentage")
+  discountType   DiscountType       @default(percentage)
   discountValue  Decimal(precision: 10, scale: 2) @default(0)
   discountAmount Decimal(precision: 10, scale: 2) @default(0)
   totalAmount    Decimal(precision: 10, scale: 2)
-  paymentMethod  String             @default("Cash")
+  paymentMethod  PaymentMethod      @default(Cash)
   amountReceived Decimal(precision: 10, scale: 2) @default(0)
   changeAmount   Decimal(precision: 10, scale: 2) @default(0)
   dueAmount      Decimal(precision: 10, scale: 2) @default(0)
-  dueStatus      String             @default("cleared")
+  dueStatus      DueStatus          @default(cleared)
   notes          String?
-  status         String             @default("completed")
+  status         SaleStatus         @default(completed)
   createdAt      DateTime           @default(now()) @onCreate(now())
   updatedAt      temporal.UpdatedAt
 
   items          SaleItem[]
 
+  @@index([status, createdAt])
   @@index([createdAt])
   @@index([paymentMethod])
   @@index([dueStatus])
@@ -102,4 +136,3 @@ model SaleItem {
   @@index([saleId])
   @@index([medicineId])
 }
-
