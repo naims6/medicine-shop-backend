@@ -12,35 +12,7 @@ import {
 import { QueryMedicinesDto } from './dto/query-medicines.dto.js';
 import { RestockMedicineDto } from './dto/restock-medicine.dto.js';
 import { UpdateMedicineDto } from './dto/update-medicine.dto.js';
-
-export interface MedicineDbRow {
-  id: string;
-  name: string;
-  genericName: string;
-  strength: string;
-  dosageForm: string;
-  manufacturer: string;
-  category: string;
-  sellingPrice: number;
-  unit: string;
-  shelfLocation?: string | null;
-  minStockAlert: number;
-  isActive: boolean;
-  isDeleted: boolean;
-  createdAt: Date;
-  updatedAt: Date;
-}
-
-export interface MedicineBatchDbRow {
-  id: string;
-  medicineId: string;
-  batchNumber: string;
-  expiryDate: Date;
-  mfgDate?: Date | null;
-  stock: number;
-  createdAt: Date;
-  updatedAt: Date;
-}
+import { MedicineBatchDbRow, MedicineDbRow } from './medicines.interface.js';
 
 function extractBatches(obj: unknown): MedicineBatchDbRow[] {
   if (
@@ -53,19 +25,6 @@ function extractBatches(obj: unknown): MedicineBatchDbRow[] {
   }
   return [];
 }
-
-const STANDARD_DOSAGE_FORMS = [
-  'Tablet',
-  'Capsule',
-  'Syrup',
-  'Suspension',
-  'Injection',
-  'Eye Drops',
-  'Cream',
-  'Inhaler',
-  'Chewable Tablet',
-  'Suppository',
-];
 
 function generateDefaultBatchNumber(manufacturer: string): string {
   const prefix = manufacturer.toLowerCase().includes('beximco')
@@ -335,6 +294,7 @@ export class MedicinesService {
   async getMeta(): Promise<MedicineMetaResponseDto> {
     const medicines = await this.prisma.medicine
       .where({ isDeleted: false })
+      .select('category', 'manufacturer', 'dosageForm')
       .all();
 
     const categories = Array.from(
@@ -345,10 +305,14 @@ export class MedicinesService {
       new Set(medicines.map((m) => m.manufacturer).filter(Boolean)),
     ).sort();
 
+    const dosageForms = Array.from(
+      new Set(medicines.map((m) => m.dosageForm).filter(Boolean)),
+    ).sort();
+
     return {
       categories,
       manufacturers,
-      dosageForms: STANDARD_DOSAGE_FORMS,
+      dosageForms,
     };
   }
 
