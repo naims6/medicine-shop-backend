@@ -17,6 +17,12 @@ import {
 } from '../../common/decorators/api-envelope.decorator.js';
 import { Auth } from '../../common/decorators/auth.decorator.js';
 import { Role } from '../../common/types/role.enum.js';
+import {
+  BulkCreateMedicinesDto,
+  BulkMedicineResultDto,
+  BulkRestockMedicinesDto,
+  BulkRestockResultDto,
+} from './dto/bulk-medicine.dto.js';
 import { CreateMedicineDto } from './dto/create-medicine.dto.js';
 import { MedicineKpiResponseDto } from './dto/medicine-kpi-response.dto.js';
 import { MedicineMetaResponseDto } from './dto/medicine-meta-response.dto.js';
@@ -53,6 +59,22 @@ export class MedicinesController {
   @Get('meta')
   async getMeta() {
     return this.medicinesService.getMeta();
+  }
+
+  @ApiEnvelope(BulkMedicineResultDto, HttpStatus.CREATED)
+  @Auth(Role.ADMIN)
+  @Post('bulk')
+  @HttpCode(HttpStatus.CREATED)
+  async bulkCreateMedicines(@Body() dto: BulkCreateMedicinesDto) {
+    return this.medicinesService.bulkCreate(dto.medicines);
+  }
+
+  @ApiEnvelope(BulkRestockResultDto, HttpStatus.OK)
+  @Auth(Role.ADMIN)
+  @Post('bulk-restock')
+  @HttpCode(HttpStatus.OK)
+  async bulkRestockMedicines(@Body() dto: BulkRestockMedicinesDto) {
+    return this.medicinesService.bulkRestock(dto.items);
   }
 
   @ApiEnvelope(MedicineResponseDto)

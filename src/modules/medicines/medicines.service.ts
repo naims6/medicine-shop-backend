@@ -2,6 +2,14 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { createPaginationMeta } from '../../common/dto/pagination.dto.js';
 import type { PaginatedResult } from '../../common/interfaces/api-response.interface.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import {
+  BulkCreateMedicineItemDto,
+  BulkMedicineResultDto,
+  BulkRestockItemDto,
+  BulkRestockResultDto,
+  BulkRestockSummaryItemDto,
+  BulkRowErrorDto,
+} from './dto/bulk-medicine.dto.js';
 import { CreateMedicineDto } from './dto/create-medicine.dto.js';
 import { MedicineKpiResponseDto } from './dto/medicine-kpi-response.dto.js';
 import { MedicineMetaResponseDto } from './dto/medicine-meta-response.dto.js';
@@ -513,6 +521,322 @@ export class MedicinesService {
     return {
       message: 'Medicine deleted successfully',
       id,
+    };
+  }
+
+  async bulkCreate(
+    items: BulkCreateMedicineItemDto[],
+  ): Promise<BulkMedicineResultDto> {
+    const successful: MedicineResponseDto[] = [];
+    const errors: BulkRowErrorDto[] = [];
+
+    // Pre-fetch non-deleted medicines to check for duplicates quickly
+    const existingMedicines = await this.prisma.medicine
+      .where({ isDeleted: false })
+      .select('name', 'strength')
+      .all();
+
+    const existingKeySet = new Set(
+      existingMedicines.map(
+        (m) =>
+          `${m.name.trim().toLowerCase()}__${m.strength.trim().toLowerCase()}`,
+      ),
+    );
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const rowNum = i + 1;
+
+      try {
+        if (!item.name?.trim()) {
+          errors.push({
+            row: rowNum,
+            identifier: item.name,
+            error: 'Medicine name is required',
+          });
+          continue;
+        }
+        if (!item.genericName?.trim()) {
+          errors.push({
+            row: rowNum,
+            identifier: item.name,
+            error: 'Generic name is required',
+          });
+          continue;
+        }
+        if (!item.strength?.trim()) {
+          errors.push({
+            row: rowNum,
+            identifier: item.name,
+            error: 'Strength is required',
+          });
+          continue;
+        }
+        if (!item.dosageForm?.trim()) {
+          errors.push({
+            row: rowNum,
+            identifier: item.name,
+            error: 'Dosage form is required',
+          });
+          continue;
+        }
+        if (!item.manufacturer?.trim()) {
+          errors.push({
+            row: rowNum,
+            identifier: item.name,
+            error: 'Manufacturer is required',
+          });
+          continue;
+        }
+        if (!item.category?.trim()) {
+          errors.push({
+            row: rowNum,
+            identifier: item.name,
+            error: 'Category is required',
+          });
+          continue;
+        }
+        const price = Number(item.sellingPrice);
+        if (isNaN(price) || price <= 0) {
+          errors.push({
+            row: rowNum,
+            identifier: item.name,
+            error: 'Selling price must be greater than 0',
+          });
+          continue;
+        }
+        if (!item.unit?.trim()) {
+          errors.push({
+            row: rowNum,
+            identifier: item.name,
+            error: 'Unit is required',
+          });
+          continue;
+        }
+
+        const compositeKey = `${item.name.trim().toLowerCase()}__${item.strength.trim().toLowerCase()}`;
+        if (existingKeySet.has(compositeKey)) {
+          errors.push({
+            row: rowNum,
+            identifier: item.name,
+            error: `Medicine "${item.name}" with strength "${item.strength}" already exists in catalogue`,
+          });
+          continue;
+        }
+
+        const initialStock = Number(item.initialStock) || 0;
+        const defaultBatchNumber =
+          item.batchNumber?.trim() ||
+          generateDefaultBatchNumber(item.manufacturer);
+
+        let expiryDate: Date | null = null;
+        if (item.expiryDate?.trim()) {
+          const parsed = new Date(item.expiryDate.trim());
+          if (isNaN(parsed.getTime())) {
+            errors.push({
+              row: rowNum,
+              identifier: item.name,
+              error: `Invalid expiryDate "${item.expiryDate}"`,
+            });
+            continue;
+          }
+          expiryDate = parsed;
+        } else if (initialStock > 0 || item.batchNumber) {
+          const twoYearsLater = new Date();
+          twoYearsLater.setFullYear(twoYearsLater.getFullYear() + 2);
+          expiryDate = twoYearsLater;
+        }
+
+        const mfgDate = item.mfgDate?.trim()
+          ? new Date(item.mfgDate.trim())
+          : null;
+
+        const createdMedicine = await this.prisma.medicine.create({
+          name: item.name.trim(),
+          genericName: item.genericName.trim(),
+          strength: item.strength.trim(),
+          dosageForm: item.dosageForm.trim(),
+          manufacturer: item.manufacturer.trim(),
+          category: item.category.trim(),
+          sellingPrice: price,
+          unit: item.unit.trim(),
+          shelfLocation: item.shelfLocation?.trim() || null,
+          minStockAlert:
+            item.minStockAlert !== undefined &&
+            !isNaN(Number(item.minStockAlert))
+              ? Number(item.minStockAlert)
+              : 20,
+          isActive: item.isActive !== undefined ? Boolean(item.isActive) : true,
+          isDeleted: false,
+        });
+
+        let createdBatch: MedicineBatchDbRow | null = null;
+        if ((initialStock > 0 || item.batchNumber) && expiryDate) {
+          createdBatch = await this.prisma.medicineBatch.create({
+            medicineId: createdMedicine.id,
+            batchNumber: defaultBatchNumber,
+            expiryDate,
+            mfgDate,
+            stock: initialStock,
+          });
+        }
+
+        existingKeySet.add(compositeKey);
+        successful.push(
+          this.mapMedicine(createdMedicine, createdBatch ? [createdBatch] : []),
+        );
+      } catch (err: unknown) {
+        errors.push({
+          row: rowNum,
+          identifier: item.name,
+          error: (err as Error)?.message || 'Failed to create medicine',
+        });
+      }
+    }
+
+    return {
+      totalRows: items.length,
+      successCount: successful.length,
+      failedCount: errors.length,
+      successful,
+      errors,
+    };
+  }
+
+  async bulkRestock(
+    items: BulkRestockItemDto[],
+  ): Promise<BulkRestockResultDto> {
+    const successful: BulkRestockSummaryItemDto[] = [];
+    const errors: BulkRowErrorDto[] = [];
+
+    // Pre-fetch non-deleted medicines with batches
+    const allMedicines = await this.prisma.medicine
+      .where({ isDeleted: false })
+      .include('batches')
+      .all();
+
+    // Map by ID and by lower-cased name for fast lookup
+    const idMap = new Map<string, (typeof allMedicines)[0]>();
+    const nameMap = new Map<string, (typeof allMedicines)[0]>();
+
+    for (const m of allMedicines) {
+      idMap.set(m.id, m);
+      nameMap.set(m.name.trim().toLowerCase(), m);
+    }
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const rowNum = i + 1;
+
+      try {
+        const identifier = item.medicineIdentifier?.trim();
+        if (!identifier) {
+          errors.push({
+            row: rowNum,
+            identifier,
+            error: 'Medicine identifier (name or ID) is required',
+          });
+          continue;
+        }
+
+        const med =
+          idMap.get(identifier) || nameMap.get(identifier.toLowerCase());
+        if (!med) {
+          errors.push({
+            row: rowNum,
+            identifier,
+            error: `Medicine "${identifier}" was not found in catalogue`,
+          });
+          continue;
+        }
+
+        const batchNumber = item.batchNumber?.trim();
+        if (!batchNumber) {
+          errors.push({
+            row: rowNum,
+            identifier,
+            error: 'Batch number is required',
+          });
+          continue;
+        }
+
+        const quantity = Number(item.quantity);
+        if (isNaN(quantity) || quantity <= 0) {
+          errors.push({
+            row: rowNum,
+            identifier,
+            error: 'Restock quantity must be a positive integer',
+          });
+          continue;
+        }
+
+        const expiryDate = new Date(item.expiryDate);
+        if (isNaN(expiryDate.getTime())) {
+          errors.push({
+            row: rowNum,
+            identifier,
+            error: `Invalid expiryDate "${item.expiryDate}"`,
+          });
+          continue;
+        }
+
+        const mfgDate = item.mfgDate?.trim()
+          ? new Date(item.mfgDate.trim())
+          : null;
+
+        const batches: MedicineBatchDbRow[] = extractBatches(med);
+        const match = batches.find(
+          (b) => b.batchNumber.toLowerCase() === batchNumber.toLowerCase(),
+        );
+
+        let newBatchStock = quantity;
+        if (match) {
+          newBatchStock = match.stock + quantity;
+          await this.prisma.medicineBatch.where({ id: match.id }).update({
+            stock: newBatchStock,
+            expiryDate,
+            ...(mfgDate ? { mfgDate } : {}),
+          });
+          match.stock = newBatchStock;
+        } else {
+          const createdBatch = await this.prisma.medicineBatch.create({
+            medicineId: med.id,
+            batchNumber,
+            expiryDate,
+            mfgDate,
+            stock: quantity,
+          });
+          batches.push(createdBatch);
+        }
+
+        const totalMedicineStock = batches.reduce(
+          (sum, b) => sum + Math.max(0, b.stock),
+          0,
+        );
+
+        successful.push({
+          medicineId: med.id,
+          medicineName: med.name,
+          batchNumber,
+          quantityAdded: quantity,
+          newBatchStock,
+          totalMedicineStock,
+        });
+      } catch (err: unknown) {
+        errors.push({
+          row: rowNum,
+          identifier: item.medicineIdentifier,
+          error: (err as Error)?.message || 'Failed to restock medicine',
+        });
+      }
+    }
+
+    return {
+      totalRows: items.length,
+      successCount: successful.length,
+      failedCount: errors.length,
+      successful,
+      errors,
     };
   }
 }
