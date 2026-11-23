@@ -21,7 +21,7 @@ model Medicine {
   dosageForm    String
   manufacturer  String
   category      String
-  sellingPrice  Float
+  sellingPrice  Decimal(precision: 10, scale: 2)
   unit          String
   shelfLocation String?
   minStockAlert Int                @default(20)

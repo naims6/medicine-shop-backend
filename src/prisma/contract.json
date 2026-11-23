@@ -92,8 +92,12 @@
               "sellingPrice": {
                 "nullable": false,
                 "type": {
-                  "codecId": "pg/float8@1",
-                  "kind": "scalar"
+                  "codecId": "pg/numeric@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 10,
+                    "scale": 2
+                  }
                 }
               },
               "shelfLocation": {
@@ -503,9 +507,13 @@
                   "nullable": false
                 },
                 "sellingPrice": {
-                  "codecId": "pg/float8@1",
-                  "dataType": "pg/float8",
-                  "nullable": false
+                  "codecId": "pg/numeric@1",
+                  "dataType": "pg/numeric",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 10,
+                    "scale": 2
+                  }
                 },
                 "shelfLocation": {
                   "codecId": "pg/text@1",
@@ -783,7 +791,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "706d751a6c3d603e7427119a39383c219489422bc42c23db4203db876bb5652d"
+    "storageHash": "637fdbdcd7693bfa0fe650f1861ca070508a692754229b9bb063ce046121bc4f"
   },
   "execution": {
     "executionHash": "9e7326a0b1eca9d535172ff83cf4a2a2aa1e28caa696c33f038ae79894d23493",

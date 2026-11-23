@@ -176,7 +176,7 @@ async function seed() {
         dosageForm: item.dosageForm,
         manufacturer: item.manufacturer,
         category: item.category,
-        sellingPrice: item.sellingPrice,
+        sellingPrice: item.sellingPrice.toFixed(2),
         unit: item.unit,
         shelfLocation: item.shelfLocation,
         minStockAlert: item.minStockAlert,

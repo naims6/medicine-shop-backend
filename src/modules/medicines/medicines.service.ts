@@ -74,7 +74,7 @@ export class MedicinesService {
       dosageForm: medicine.dosageForm,
       manufacturer: medicine.manufacturer,
       category: medicine.category,
-      sellingPrice: medicine.sellingPrice,
+      sellingPrice: Number(medicine.sellingPrice),
       unit: medicine.unit,
       shelfLocation: medicine.shelfLocation,
       currentStock,
@@ -231,7 +231,7 @@ export class MedicinesService {
         dosageForm: m.dosageForm,
         manufacturer: m.manufacturer,
         category: m.category,
-        sellingPrice: m.sellingPrice,
+        sellingPrice: Number(m.sellingPrice),
         unit: m.unit,
         shelfLocation: m.shelfLocation,
         currentStock: summary.currentStock,
@@ -423,7 +423,7 @@ export class MedicinesService {
         dosageForm: m.dosageForm,
         manufacturer: m.manufacturer,
         category: m.category,
-        sellingPrice: m.sellingPrice,
+        sellingPrice: Number(m.sellingPrice),
         unit: m.unit,
         shelfLocation: m.shelfLocation,
         currentStock,
@@ -451,7 +451,7 @@ export class MedicinesService {
       dosageForm: dto.dosageForm.trim(),
       manufacturer: dto.manufacturer.trim(),
       category: dto.category.trim(),
-      sellingPrice: Number(dto.sellingPrice),
+      sellingPrice: Number(dto.sellingPrice).toFixed(2),
       unit: dto.unit.trim(),
       shelfLocation: dto.shelfLocation?.trim() || null,
       minStockAlert:
@@ -499,7 +499,7 @@ export class MedicinesService {
       updates.manufacturer = dto.manufacturer.trim();
     if (dto.category !== undefined) updates.category = dto.category.trim();
     if (dto.sellingPrice !== undefined)
-      updates.sellingPrice = Number(dto.sellingPrice);
+      updates.sellingPrice = Number(dto.sellingPrice).toFixed(2);
     if (dto.unit !== undefined) updates.unit = dto.unit.trim();
     if (dto.shelfLocation !== undefined)
       updates.shelfLocation = dto.shelfLocation.trim() || null;
@@ -738,7 +738,7 @@ export class MedicinesService {
           dosageForm: item.dosageForm.trim(),
           manufacturer: item.manufacturer.trim(),
           category: item.category.trim(),
-          sellingPrice: price,
+          sellingPrice: price.toFixed(2),
           unit: item.unit.trim(),
           shelfLocation: item.shelfLocation?.trim() || null,
           minStockAlert:

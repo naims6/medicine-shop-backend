@@ -6,7 +6,7 @@ export interface MedicineDbRow {
   dosageForm: string;
   manufacturer: string;
   category: string;
-  sellingPrice: number;
+  sellingPrice: number | string;
   unit: string;
   shelfLocation?: string | null;
   minStockAlert: number;
