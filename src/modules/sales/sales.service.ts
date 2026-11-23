@@ -27,63 +27,6 @@ import {
   RawSaleWithItems,
 } from './sales.interface.js';
 
-// interface RawSaleItem {
-//   id: string;
-//   saleId: string;
-//   medicineId: string;
-//   batchNumber?: string | null;
-//   expiryDate?: Date | null;
-//   unitPrice: number | string;
-//   quantity: number;
-//   subtotal: number | string;
-//   createdAt: Date;
-//   medicine?: {
-//     name: string;
-//     genericName: string;
-//     strength: string;
-//     dosageForm: string;
-//     unit: string;
-//   };
-// }
-
-// interface RawSaleWithItems {
-//   items?: RawSaleItem[];
-// }
-
-// interface RawSale {
-//   id: string;
-//   invoiceNumber: string;
-//   cashierId?: number | null;
-//   cashierName: string;
-//   customerName?: string | null;
-//   customerPhone?: string | null;
-//   totalItems: number;
-//   subtotal: number | string;
-//   discountType: string;
-//   discountValue: number | string;
-//   discountAmount: number | string;
-//   totalAmount: number | string;
-//   paymentMethod: string;
-//   amountReceived: number | string;
-//   changeAmount: number | string;
-//   dueAmount: number | string;
-//   dueStatus: string;
-//   notes?: string | null;
-//   status: string;
-//   createdAt: Date;
-//   updatedAt: Date;
-//   items?: RawSaleItem[];
-// }
-
-// interface MedicineInfo {
-//   id: string;
-//   name: string;
-//   genericName: string;
-//   strength: string;
-//   dosageForm: string;
-//   unit: string;
-// }
-
 @Injectable()
 export class SalesService {
   constructor(private readonly prisma: PrismaService) {}
@@ -132,44 +75,21 @@ export class SalesService {
     };
   }
 
+  private generateInvoiceNumber(): string {
+    const now = new Date();
+    const date = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+    const time = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
+    const ms = String(now.getMilliseconds()).padStart(3, '0');
+    return `INV-${date}-${time}${ms}`;
+  }
+
   async create(
     dto: CreateSaleDto,
     user?: JwtPayload,
   ): Promise<SaleResponseDto> {
-    const now = new Date();
-    const todayYear = now.getFullYear();
-    const todayMonth = String(now.getMonth() + 1).padStart(2, '0');
-    const todayDay = String(now.getDate()).padStart(2, '0');
-    const datePrefix = `${todayYear}${todayMonth}${todayDay}`;
-
-    const startOfToday = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-      0,
-      0,
-      0,
-      0,
-    );
-
     // Entire checkout runs inside a database transaction to ensure atomicity
     return await this.prisma.client.transaction(async (tx) => {
-      // Generate unique invoice number with collision avoidance
-      const countTodayResult = await tx.orm.public.Sale.where((s) =>
-        s.createdAt.gte(startOfToday),
-      ).aggregate((agg) => ({ count: agg.count() }));
-
-      const seq = String(Number(countTodayResult?.count || 0) + 1).padStart(
-        4,
-        '0',
-      );
-      let invoiceNumber = `INV-${datePrefix}-${seq}`;
-
-      const existingInvoice = await tx.orm.public.Sale.first({ invoiceNumber });
-      if (existingInvoice) {
-        const timePart = String(Date.now()).slice(-4);
-        invoiceNumber = `INV-${datePrefix}-${seq}-${timePart}`;
-      }
+      const invoiceNumber = this.generateInvoiceNumber();
 
       // Step 1: Validate medicines & allocate stock using FEFO with row locks
       let grossSubtotal = 0;
@@ -388,7 +308,8 @@ export class SalesService {
           },
         });
       }
-      return this.mapSale(createdSale, insertedItems);
+      const sale = this.mapSale(createdSale, insertedItems);
+      return sale;
     });
   }
 
@@ -459,7 +380,7 @@ export class SalesService {
           : updatedNotes,
       });
 
-      return this.getById(saleId, tx);
+      return this.getById(saleId);
     });
   }
 
@@ -556,39 +477,30 @@ export class SalesService {
     };
   }
 
-  async getById(id: string, customTx?: any): Promise<SaleResponseDto> {
-    const saleOrm: typeof this.prisma.sale = customTx
-      ? customTx.orm.public.Sale
-      : this.prisma.sale;
-    const medOrm: typeof this.prisma.medicine = customTx
-      ? customTx.orm.public.Medicine
-      : this.prisma.medicine;
-
-    const rawResult = await saleOrm
+  async getById(id: string): Promise<SaleResponseDto> {
+    const rawResult = await this.prisma.sale
       .where((s, { fns }) => fns.or(s.id.eq(id), s.invoiceNumber.eq(id)))
       .include('items')
       .first();
 
     if (!rawResult) {
-      throw new NotFoundException(`Sale with ID or Invoice "${id}" not found`);
+      throw new NotFoundException(`Sale "${id}" not found`);
     }
 
     const sale = rawResult as unknown as RawSale;
-    const saleWithItems = rawResult as unknown as RawSaleWithItems;
-    const items: RawSaleItem[] = Array.isArray(saleWithItems.items)
-      ? saleWithItems.items
+    const items: RawSaleItem[] = Array.isArray(
+      (rawResult as unknown as RawSaleWithItems).items,
+    )
+      ? (rawResult as unknown as RawSaleWithItems).items!
       : [];
 
-    const medicineIds = Array.from(new Set(items.map((i) => i.medicineId)));
-    const medicines: MedicineInfo[] =
+    const medicineIds = [...new Set(items.map((i) => i.medicineId))];
+    const medicines =
       medicineIds.length > 0
-        ? await medOrm.where((m) => m.id.in(medicineIds)).all()
+        ? await this.prisma.medicine.where((m) => m.id.in(medicineIds)).all()
         : [];
 
-    const medMap = new Map<string, MedicineInfo>();
-    for (const m of medicines) {
-      medMap.set(m.id, m);
-    }
+    const medMap = new Map(medicines.map((m) => [m.id, m]));
 
     const populatedItems = items.map((it) => ({
       ...it,
