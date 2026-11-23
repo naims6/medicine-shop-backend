@@ -34,19 +34,6 @@ function extractBatches(obj: unknown): MedicineBatchDbRow[] {
   return [];
 }
 
-function generateDefaultBatchNumber(manufacturer: string): string {
-  const prefix = manufacturer.toLowerCase().includes('beximco')
-    ? 'BX'
-    : manufacturer.toLowerCase().includes('square')
-      ? 'SQ'
-      : manufacturer.toLowerCase().includes('renata')
-        ? 'REN'
-        : 'BT';
-  const yearSuffix = new Date().getFullYear().toString().slice(-2);
-  const randomSuffix = Math.floor(100 + Math.random() * 900);
-  return `${prefix}-${yearSuffix}${randomSuffix}`;
-}
-
 @Injectable()
 export class MedicinesService {
   constructor(private readonly prisma: PrismaService) {}
@@ -68,8 +55,8 @@ export class MedicinesService {
     medicine: MedicineDbRow,
     batches: MedicineBatchDbRow[] = [],
   ): MedicineResponseDto {
-    const mappedBatches = (batches || []).map((b) => this.mapBatch(b));
-    // Dynamic single source of truth: stock is ALWAYS computed from batches
+    const mappedBatches = batches.map((b) => this.mapBatch(b));
+    // Stock is always computed from batches — there is no separate stock column.
     const currentStock = mappedBatches.reduce(
       (sum, b) => sum + Math.max(0, b.stock),
       0,
@@ -96,10 +83,14 @@ export class MedicinesService {
     };
   }
 
-  /**
-   * Database-level paginated search, filter, and ordering (Option A).
-   * Runs LIMIT, OFFSET, and COUNT entirely in PostgreSQL.
-   */
+  // Wraps the two-step raw SQL build + execute into one call.
+  private rawQuery<T extends Record<string, 'pg/int4@1' | 'pg/text@1'>>(
+    sql: ReturnType<typeof this.prisma.client.raw.sql>,
+    shape: T,
+  ) {
+    return this.prisma.client.query(sql.returnsRow(shape).build());
+  }
+
   async getAll(
     query: QueryMedicinesDto,
   ): Promise<PaginatedResult<MedicineResponseDto>> {
@@ -109,44 +100,36 @@ export class MedicinesService {
 
     let dbQuery = this.prisma.medicine.where({ isDeleted: false });
 
-    // Category filter
     if (query.category && query.category !== 'All') {
       dbQuery = dbQuery.where({ category: query.category });
     }
 
-    // Manufacturer filter
     if (query.manufacturer && query.manufacturer !== 'All') {
       dbQuery = dbQuery.where({ manufacturer: query.manufacturer });
     }
 
-    // Dosage Form filter
     if (query.dosageForm && query.dosageForm !== 'All') {
       dbQuery = dbQuery.where({ dosageForm: query.dosageForm });
     }
 
-    // Status filter (Active / Inactive)
     if (query.status && query.status.toLowerCase() !== 'all') {
-      const isActive = query.status.toLowerCase() === 'active';
-      dbQuery = dbQuery.where({ isActive });
+      dbQuery = dbQuery.where({
+        isActive: query.status.toLowerCase() === 'active',
+      });
     }
 
-    // Search: ONLY by medicine brand name
     if (query.search && query.search.trim()) {
-      const term = `%${query.search.trim().toLowerCase()}%`;
-      dbQuery = dbQuery.where((m) => m.name.ilike(term));
+      dbQuery = dbQuery.where((m) =>
+        m.name.ilike(`%${query.search!.trim().toLowerCase()}%`),
+      );
     }
 
-    // Stock & Expiry filters derived directly from database queries (Single Source of Truth)
     const now = new Date();
     const in90Days = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
 
     if (query.stockFilter === 'out') {
-      // Out of stock: medicines that have NO batches with stock > 0
-      // Executed as an EXISTS subquery directly in PostgreSQL
       dbQuery = dbQuery.where((m) => m.batches.none((b) => b.stock.gt(0)));
     } else if (query.stockFilter === 'expiring') {
-      // Medicines that have batches expiring within 90 days with remaining stock
-      // Executed as an EXISTS subquery directly in PostgreSQL
       dbQuery = dbQuery.where((m, { fns }) =>
         m.batches.some((b) =>
           fns.and(
@@ -157,14 +140,11 @@ export class MedicinesService {
         ),
       );
     } else if (query.stockFilter === 'expired') {
-      // Medicines that have batches with remaining stock that already expired
-      // Executed as an EXISTS subquery directly in PostgreSQL
       dbQuery = dbQuery.where((m, { fns }) =>
         m.batches.some((b) => fns.and(b.stock.gt(0), b.expiryDate.lt(now))),
       );
     } else if (query.stockFilter === 'low') {
-      // Low stock: sum of batches > 0 and <= minStockAlert
-      // Aggregated in PostgreSQL via GROUP BY & HAVING, transferring ONLY matching IDs
+      // SUM per medicine in PostgreSQL — avoids pulling all batch rows into Node.js.
       const lowStockPlan = this.prisma.client.raw.sql`
         SELECT m.id
         FROM "Medicine" m
@@ -179,42 +159,25 @@ export class MedicinesService {
       const lowStockRows = (await this.prisma.client.query(lowStockPlan)) as {
         id: string;
       }[];
-      const lowStockIds = lowStockRows.map((r) => r.id);
-
-      dbQuery = dbQuery.where((m) => m.id.in(lowStockIds));
+      dbQuery = dbQuery.where((m) => m.id.in(lowStockRows.map((r) => r.id)));
     }
 
-    // Sort order: Alphabetically by medicine brand name
     const isAsc = (query.sortOrder || 'asc').toLowerCase() === 'asc';
     const orderedQuery = isAsc
       ? dbQuery.orderBy((m) => m.name.asc())
       : dbQuery.orderBy((m) => m.name.desc());
 
-    // Execute paginated slice and total count simultaneously in PostgreSQL
     const [rawRows, totalResult] = await Promise.all([
       orderedQuery.limit(limit).offset(skip).include('batches').all(),
-      dbQuery.aggregate((agg) => ({
-        count: agg.count(),
-      })),
+      dbQuery.aggregate((agg) => ({ count: agg.count() })),
     ]);
 
-    const total = Number(totalResult?.count || 0);
-    // Node.js only maps the exact 10 paginated rows returned by PostgreSQL
-    const data = rawRows.map((m) =>
-      this.mapMedicine(m as unknown as MedicineDbRow, extractBatches(m)),
-    );
-
     return {
-      data,
-      meta: createPaginationMeta(total, page, limit),
+      data: rawRows.map((m) =>
+        this.mapMedicine(m as unknown as MedicineDbRow, extractBatches(m)),
+      ),
+      meta: createPaginationMeta(Number(totalResult?.count || 0), page, limit),
     };
-  }
-
-  private rawQuery<T extends Record<string, 'pg/int4@1' | 'pg/text@1'>>(
-    sql: ReturnType<typeof this.prisma.client.raw.sql>,
-    shape: T,
-  ) {
-    return this.prisma.client.query(sql.returnsRow(shape).build());
   }
 
   async getKpis(): Promise<MedicineKpiResponseDto> {
@@ -327,18 +290,6 @@ export class MedicinesService {
   }
 
   async create(dto: CreateMedicineDto): Promise<MedicineResponseDto> {
-    const initialStock = Number(dto.initialStock) || 0;
-    const defaultBatchNumber =
-      dto.batchNumber?.trim() || generateDefaultBatchNumber(dto.manufacturer);
-
-    const twoYearsLater = new Date();
-    twoYearsLater.setFullYear(twoYearsLater.getFullYear() + 2);
-    const defaultExpiry = dto.expiryDate
-      ? new Date(dto.expiryDate)
-      : twoYearsLater;
-    const mfgDate = dto.mfgDate ? new Date(dto.mfgDate) : null;
-
-    // 1. Create Medicine master record (Option A: no redundant currentStock column)
     const createdMedicine = await this.prisma.medicine.create({
       name: dto.name.trim(),
       genericName: dto.genericName.trim(),
@@ -355,17 +306,17 @@ export class MedicinesService {
       isDeleted: false,
     });
 
-    // 2. Create initial batch if stock > 0 or batch explicitly provided
     let createdBatch: MedicineBatchDbRow | null = null;
-    if (initialStock > 0 || dto.batchNumber) {
-      const b = await this.prisma.medicineBatch.create({
+    const initialStock = Number(dto.initialStock) || 0;
+
+    if (dto.batchNumber && dto.expiryDate) {
+      createdBatch = await this.prisma.medicineBatch.create({
         medicineId: createdMedicine.id,
-        batchNumber: defaultBatchNumber,
-        expiryDate: defaultExpiry,
-        mfgDate,
+        batchNumber: dto.batchNumber.trim(),
+        expiryDate: new Date(dto.expiryDate),
+        mfgDate: dto.mfgDate ? new Date(dto.mfgDate) : null,
         stock: initialStock,
       });
-      createdBatch = b;
     }
 
     return this.mapMedicine(
@@ -380,7 +331,6 @@ export class MedicinesService {
   ): Promise<MedicineResponseDto> {
     const existing = await this.prisma.medicine
       .where({ id, isDeleted: false })
-      .include('batches')
       .first();
 
     if (!existing) {
@@ -424,15 +374,15 @@ export class MedicinesService {
   async toggleStatus(id: string): Promise<MedicineResponseDto> {
     const existing = await this.prisma.medicine
       .where({ id, isDeleted: false })
-      .include('batches')
       .first();
 
     if (!existing) {
       throw new NotFoundException(`Medicine with ID "${id}" not found`);
     }
 
-    const newStatus = !existing.isActive;
-    await this.prisma.medicine.where({ id }).update({ isActive: newStatus });
+    await this.prisma.medicine
+      .where({ id })
+      .update({ isActive: !existing.isActive });
 
     const refreshed = await this.prisma.medicine
       .where({ id })
@@ -463,8 +413,7 @@ export class MedicinesService {
     const mfgDate = dto.mfgDate ? new Date(dto.mfgDate) : null;
     const quantity = Number(dto.quantity);
 
-    // Single Source of Truth: update or create batch in MedicineBatch
-    const existingBatches: MedicineBatchDbRow[] = extractBatches(existing);
+    const existingBatches = extractBatches(existing);
     const match = existingBatches.find(
       (b) => b.batchNumber.toLowerCase() === batchNumber.toLowerCase(),
     );
@@ -507,10 +456,7 @@ export class MedicinesService {
 
     await this.prisma.medicine.where({ id }).update({ isDeleted: true });
 
-    return {
-      message: 'Medicine deleted successfully',
-      id,
-    };
+    return { message: 'Medicine deleted successfully', id };
   }
 
   async bulkCreate(
@@ -519,7 +465,6 @@ export class MedicinesService {
     const successful: MedicineResponseDto[] = [];
     const errors: BulkRowErrorDto[] = [];
 
-    // Pre-fetch non-deleted medicines to check for duplicates quickly
     const existingMedicines = await this.prisma.medicine
       .where({ isDeleted: false })
       .select('name', 'strength')
@@ -602,6 +547,22 @@ export class MedicinesService {
           });
           continue;
         }
+        if (!item.batchNumber?.trim()) {
+          errors.push({
+            row: rowNum,
+            identifier: item.name,
+            error: 'Batch number is required',
+          });
+          continue;
+        }
+        if (!item.expiryDate?.trim()) {
+          errors.push({
+            row: rowNum,
+            identifier: item.name,
+            error: 'Expiry date is required',
+          });
+          continue;
+        }
 
         const compositeKey = `${item.name.trim().toLowerCase()}__${item.strength.trim().toLowerCase()}`;
         if (existingKeySet.has(compositeKey)) {
@@ -613,32 +574,15 @@ export class MedicinesService {
           continue;
         }
 
-        const initialStock = Number(item.initialStock) || 0;
-        const defaultBatchNumber =
-          item.batchNumber?.trim() ||
-          generateDefaultBatchNumber(item.manufacturer);
-
-        let expiryDate: Date | null = null;
-        if (item.expiryDate?.trim()) {
-          const parsed = new Date(item.expiryDate.trim());
-          if (isNaN(parsed.getTime())) {
-            errors.push({
-              row: rowNum,
-              identifier: item.name,
-              error: `Invalid expiryDate "${item.expiryDate}"`,
-            });
-            continue;
-          }
-          expiryDate = parsed;
-        } else if (initialStock > 0 || item.batchNumber) {
-          const twoYearsLater = new Date();
-          twoYearsLater.setFullYear(twoYearsLater.getFullYear() + 2);
-          expiryDate = twoYearsLater;
+        const expiryDate = new Date(item.expiryDate.trim());
+        if (isNaN(expiryDate.getTime())) {
+          errors.push({
+            row: rowNum,
+            identifier: item.name,
+            error: `Invalid expiryDate "${item.expiryDate}"`,
+          });
+          continue;
         }
-
-        const mfgDate = item.mfgDate?.trim()
-          ? new Date(item.mfgDate.trim())
-          : null;
 
         const createdMedicine = await this.prisma.medicine.create({
           name: item.name.trim(),
@@ -659,21 +603,16 @@ export class MedicinesService {
           isDeleted: false,
         });
 
-        let createdBatch: MedicineBatchDbRow | null = null;
-        if ((initialStock > 0 || item.batchNumber) && expiryDate) {
-          createdBatch = await this.prisma.medicineBatch.create({
-            medicineId: createdMedicine.id,
-            batchNumber: defaultBatchNumber,
-            expiryDate,
-            mfgDate,
-            stock: initialStock,
-          });
-        }
+        const createdBatch = await this.prisma.medicineBatch.create({
+          medicineId: createdMedicine.id,
+          batchNumber: item.batchNumber.trim(),
+          expiryDate,
+          mfgDate: item.mfgDate?.trim() ? new Date(item.mfgDate.trim()) : null,
+          stock: Number(item.initialStock) || 0,
+        });
 
         existingKeySet.add(compositeKey);
-        successful.push(
-          this.mapMedicine(createdMedicine, createdBatch ? [createdBatch] : []),
-        );
+        successful.push(this.mapMedicine(createdMedicine, [createdBatch]));
       } catch (err: unknown) {
         errors.push({
           row: rowNum,
@@ -698,16 +637,13 @@ export class MedicinesService {
     const successful: BulkRestockSummaryItemDto[] = [];
     const errors: BulkRowErrorDto[] = [];
 
-    // Pre-fetch non-deleted medicines with batches
     const allMedicines = await this.prisma.medicine
       .where({ isDeleted: false })
       .include('batches')
       .all();
 
-    // Map by ID and by lower-cased name for fast lookup
     const idMap = new Map<string, (typeof allMedicines)[0]>();
     const nameMap = new Map<string, (typeof allMedicines)[0]>();
-
     for (const m of allMedicines) {
       idMap.set(m.id, m);
       nameMap.set(m.name.trim().toLowerCase(), m);
@@ -772,7 +708,6 @@ export class MedicinesService {
         const mfgDate = item.mfgDate?.trim()
           ? new Date(item.mfgDate.trim())
           : null;
-
         const batches: MedicineBatchDbRow[] = extractBatches(med);
         const match = batches.find(
           (b) => b.batchNumber.toLowerCase() === batchNumber.toLowerCase(),
@@ -798,18 +733,16 @@ export class MedicinesService {
           batches.push(createdBatch);
         }
 
-        const totalMedicineStock = batches.reduce(
-          (sum, b) => sum + Math.max(0, b.stock),
-          0,
-        );
-
         successful.push({
           medicineId: med.id,
           medicineName: med.name,
           batchNumber,
           quantityAdded: quantity,
           newBatchStock,
-          totalMedicineStock,
+          totalMedicineStock: batches.reduce(
+            (sum, b) => sum + Math.max(0, b.stock),
+            0,
+          ),
         });
       } catch (err: unknown) {
         errors.push({

@@ -68,13 +68,13 @@ export class CreateMedicineDto {
   @Min(0)
   initialStock?: number = 0;
 
-  @IsOptional()
   @IsString()
-  batchNumber?: string;
+  @IsNotEmpty({ message: 'Batch number is required' })
+  batchNumber!: string;
 
-  @IsOptional()
   @IsString()
-  expiryDate?: string;
+  @IsNotEmpty({ message: 'Expiry date is required' })
+  expiryDate!: string;
 
   @IsOptional()
   @IsString()

@@ -82,15 +82,15 @@ export class BulkCreateMedicineItemDto {
   @Min(0)
   initialStock?: number = 0;
 
-  @ApiPropertyOptional({ example: 'BX-2026-01' })
-  @IsOptional()
+  @ApiProperty({ example: 'BX-2026-01' })
   @IsString()
-  batchNumber?: string;
+  @IsNotEmpty({ message: 'Batch number is required' })
+  batchNumber!: string;
 
-  @ApiPropertyOptional({ example: '2028-12-31' })
-  @IsOptional()
+  @ApiProperty({ example: '2028-12-31' })
   @IsString()
-  expiryDate?: string;
+  @IsNotEmpty({ message: 'Expiry date is required' })
+  expiryDate!: string;
 
   @ApiPropertyOptional({ example: '2026-01-01' })
   @IsOptional()
