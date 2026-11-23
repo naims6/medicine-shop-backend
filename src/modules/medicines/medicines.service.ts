@@ -15,10 +15,14 @@ import { MedicineKpiResponseDto } from './dto/medicine-kpi-response.dto.js';
 import { MedicineMetaResponseDto } from './dto/medicine-meta-response.dto.js';
 import {
   MedicineBatchResponseDto,
+  MedicineDetailResponseDto,
+  MedicineListItemDto,
   MedicineResponseDto,
+  MedicineSearchResultDto,
 } from './dto/medicine-response.dto.js';
 import { QueryMedicinesDto } from './dto/query-medicines.dto.js';
 import { RestockMedicineDto } from './dto/restock-medicine.dto.js';
+import { SearchMedicinesQueryDto } from './dto/search-medicines.dto.js';
 import { UpdateMedicineDto } from './dto/update-medicine.dto.js';
 import { MedicineBatchDbRow, MedicineDbRow } from './medicines.interface.js';
 
@@ -92,7 +96,7 @@ export class MedicinesService {
 
   async getAll(
     query: QueryMedicinesDto,
-  ): Promise<PaginatedResult<MedicineResponseDto>> {
+  ): Promise<PaginatedResult<MedicineListItemDto>> {
     const page = Number(query.page) > 0 ? Number(query.page) : 1;
     const limit = Number(query.limit) > 0 ? Number(query.limit) : 10;
     const skip = (page - 1) * limit;
@@ -167,14 +171,81 @@ export class MedicinesService {
       : dbQuery.orderBy((m) => m.name.desc());
 
     const [rawRows, totalResult] = await Promise.all([
-      orderedQuery.limit(limit).offset(skip).include('batches').all(),
+      orderedQuery.limit(limit).offset(skip).all(),
       dbQuery.aggregate((agg) => ({ count: agg.count() })),
     ]);
 
+    const pageIds = rawRows.map((m) => m.id);
+    const batches =
+      pageIds.length > 0
+        ? await this.prisma.medicineBatch
+            .where((b) => b.medicineId.in(pageIds))
+            .select('medicineId', 'stock', 'expiryDate')
+            .all()
+        : [];
+
+    const summaryMap = new Map<
+      string,
+      {
+        currentStock: number;
+        earliestExpiryDate: Date | null;
+        totalBatchesCount: number;
+      }
+    >();
+
+    for (const b of batches) {
+      let entry = summaryMap.get(b.medicineId);
+      if (!entry) {
+        entry = {
+          currentStock: 0,
+          earliestExpiryDate: null,
+          totalBatchesCount: 0,
+        };
+        summaryMap.set(b.medicineId, entry);
+      }
+
+      entry.totalBatchesCount += 1;
+      const validStock = Math.max(0, b.stock);
+      entry.currentStock += validStock;
+
+      if (validStock > 0 && b.expiryDate) {
+        const expDate = new Date(b.expiryDate);
+        if (!entry.earliestExpiryDate || expDate < entry.earliestExpiryDate) {
+          entry.earliestExpiryDate = expDate;
+        }
+      }
+    }
+
+    const data: MedicineListItemDto[] = rawRows.map((m) => {
+      const summary = summaryMap.get(m.id) || {
+        currentStock: 0,
+        earliestExpiryDate: null,
+        totalBatchesCount: 0,
+      };
+
+      return {
+        id: m.id,
+        name: m.name,
+        genericName: m.genericName,
+        strength: m.strength,
+        dosageForm: m.dosageForm,
+        manufacturer: m.manufacturer,
+        category: m.category,
+        sellingPrice: m.sellingPrice,
+        unit: m.unit,
+        shelfLocation: m.shelfLocation,
+        currentStock: summary.currentStock,
+        minStockAlert: m.minStockAlert,
+        isActive: m.isActive,
+        earliestExpiryDate: summary.earliestExpiryDate,
+        totalBatchesCount: summary.totalBatchesCount,
+        createdAt: m.createdAt,
+        updatedAt: m.updatedAt,
+      };
+    });
+
     return {
-      data: rawRows.map((m) =>
-        this.mapMedicine(m as unknown as MedicineDbRow, extractBatches(m)),
-      ),
+      data,
       meta: createPaginationMeta(Number(totalResult?.count || 0), page, limit),
     };
   }
@@ -273,7 +344,7 @@ export class MedicinesService {
     };
   }
 
-  async getById(id: string): Promise<MedicineResponseDto> {
+  async getById(id: string): Promise<MedicineDetailResponseDto> {
     const medicine = await this.prisma.medicine
       .where({ id })
       .include('batches')
@@ -284,6 +355,92 @@ export class MedicinesService {
     }
 
     return this.mapMedicine(medicine, extractBatches(medicine));
+  }
+
+  async searchQuick(
+    queryDto: SearchMedicinesQueryDto,
+  ): Promise<MedicineSearchResultDto[]> {
+    const rawQ = queryDto.q?.trim() || '';
+    const limit = Math.min(Math.max(Number(queryDto.limit) || 15, 1), 50);
+
+    let dbQuery = this.prisma.medicine.where({ isActive: true });
+
+    if (queryDto.category && queryDto.category !== 'All') {
+      dbQuery = dbQuery.where({ category: queryDto.category.trim() });
+    }
+    if (queryDto.dosageForm && queryDto.dosageForm !== 'All') {
+      dbQuery = dbQuery.where({ dosageForm: queryDto.dosageForm.trim() });
+    }
+    if (queryDto.manufacturer && queryDto.manufacturer !== 'All') {
+      dbQuery = dbQuery.where({ manufacturer: queryDto.manufacturer.trim() });
+    }
+
+    if (rawQ) {
+      dbQuery = dbQuery.where((m) => m.name.ilike(`%${rawQ}%`));
+    }
+
+    const matchedMedicines = await dbQuery
+      .orderBy((m) => m.name.asc())
+      .limit(limit)
+      .all();
+
+    if (matchedMedicines.length === 0) {
+      return [];
+    }
+
+    const medIds = matchedMedicines.map((m) => m.id);
+
+    const batches = await this.prisma.medicineBatch
+      .where((b) => b.medicineId.in(medIds))
+      .orderBy((b) => b.expiryDate.asc())
+      .all();
+
+    const batchesByMedId = new Map<string, typeof batches>();
+    for (const b of batches) {
+      const list = batchesByMedId.get(b.medicineId) || [];
+      list.push(b);
+      batchesByMedId.set(b.medicineId, list);
+    }
+
+    const results: MedicineSearchResultDto[] = [];
+
+    for (const m of matchedMedicines) {
+      const medBatches = batchesByMedId.get(m.id) || [];
+      const sellableBatches = medBatches.filter((b) => b.stock > 0);
+      const currentStock = sellableBatches.reduce((acc, b) => acc + b.stock, 0);
+
+      if (queryDto.inStockOnly && currentStock <= 0) {
+        continue;
+      }
+
+      const earliestBatch = sellableBatches[0];
+
+      results.push({
+        id: m.id,
+        name: m.name,
+        genericName: m.genericName,
+        strength: m.strength,
+        dosageForm: m.dosageForm,
+        manufacturer: m.manufacturer,
+        category: m.category,
+        sellingPrice: m.sellingPrice,
+        unit: m.unit,
+        shelfLocation: m.shelfLocation,
+        currentStock,
+        minStockAlert: m.minStockAlert,
+        isActive: m.isActive,
+        earliestExpiryDate: earliestBatch ? earliestBatch.expiryDate : null,
+        batches: sellableBatches.map((b) => ({
+          id: b.id,
+          batchNumber: b.batchNumber,
+          expiryDate: b.expiryDate,
+          mfgDate: b.mfgDate,
+          stock: b.stock,
+        })),
+      });
+    }
+
+    return results;
   }
 
   async create(dto: CreateMedicineDto): Promise<MedicineResponseDto> {
@@ -626,11 +783,31 @@ export class MedicinesService {
     const successful: BulkRestockSummaryItemDto[] = [];
     const errors: BulkRowErrorDto[] = [];
 
-    const allMedicines = await this.prisma.medicine.include('batches').all();
+    const identifiers = Array.from(
+      new Set(
+        items
+          .map((i) => i.medicineIdentifier?.trim())
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
 
-    const idMap = new Map<string, (typeof allMedicines)[0]>();
-    const nameMap = new Map<string, (typeof allMedicines)[0]>();
-    for (const m of allMedicines) {
+    const matchingMedicines =
+      identifiers.length > 0
+        ? await this.prisma.medicine
+            .where((m, { fns }) =>
+              fns.or(
+                m.id.in(identifiers),
+                m.name.in(identifiers),
+                ...identifiers.map((name) => m.name.ilike(name)),
+              ),
+            )
+            .include('batches')
+            .all()
+        : [];
+
+    const idMap = new Map<string, (typeof matchingMedicines)[0]>();
+    const nameMap = new Map<string, (typeof matchingMedicines)[0]>();
+    for (const m of matchingMedicines) {
       idMap.set(m.id, m);
       nameMap.set(m.name.trim().toLowerCase(), m);
     }

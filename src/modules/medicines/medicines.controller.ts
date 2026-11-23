@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
+  ApiArrayEnvelope,
   ApiEnvelope,
   ApiPaginatedEnvelope,
 } from '../../common/decorators/api-envelope.decorator.js';
@@ -28,10 +29,14 @@ import { MedicineKpiResponseDto } from './dto/medicine-kpi-response.dto.js';
 import { MedicineMetaResponseDto } from './dto/medicine-meta-response.dto.js';
 import {
   DeleteMedicineResponseDto,
+  MedicineDetailResponseDto,
+  MedicineListItemDto,
   MedicineResponseDto,
+  MedicineSearchResultDto,
 } from './dto/medicine-response.dto.js';
 import { QueryMedicinesDto } from './dto/query-medicines.dto.js';
 import { RestockMedicineDto } from './dto/restock-medicine.dto.js';
+import { SearchMedicinesQueryDto } from './dto/search-medicines.dto.js';
 import { UpdateMedicineDto } from './dto/update-medicine.dto.js';
 import { MedicinesService } from './medicines.service.js';
 
@@ -40,7 +45,7 @@ import { MedicinesService } from './medicines.service.js';
 export class MedicinesController {
   constructor(private readonly medicinesService: MedicinesService) {}
 
-  @ApiPaginatedEnvelope(MedicineResponseDto)
+  @ApiPaginatedEnvelope(MedicineListItemDto)
   @Auth()
   @Get()
   async getAllMedicines(@Query() query: QueryMedicinesDto) {
@@ -77,7 +82,14 @@ export class MedicinesController {
     return this.medicinesService.bulkRestock(dto.items);
   }
 
-  @ApiEnvelope(MedicineResponseDto)
+  @ApiArrayEnvelope(MedicineSearchResultDto)
+  @Auth()
+  @Get('search')
+  async searchMedicines(@Query() query: SearchMedicinesQueryDto) {
+    return this.medicinesService.searchQuick(query);
+  }
+
+  @ApiEnvelope(MedicineDetailResponseDto)
   @Auth()
   @Get(':id')
   async getMedicineById(@Param('id') id: string) {

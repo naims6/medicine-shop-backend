@@ -36,6 +36,33 @@ export function ApiEnvelope<T extends Type<unknown>>(
 }
 
 /**
+ * Documents a successful array response wrapped in the standard API envelope:
+ * { success: true, statusCode: number, data: T[] }
+ */
+export function ApiArrayEnvelope<T extends Type<unknown>>(
+  model: T,
+  statusCode: HttpStatus = HttpStatus.OK,
+) {
+  return applyDecorators(
+    ApiExtraModels(model),
+    ApiResponse({
+      status: statusCode,
+      description: 'Successful response',
+      schema: {
+        properties: {
+          success: { type: 'boolean', example: true },
+          statusCode: { type: 'integer', example: statusCode },
+          data: {
+            type: 'array',
+            items: { $ref: getSchemaPath(model) },
+          },
+        },
+      },
+    }),
+  );
+}
+
+/**
  * Documents a successful paginated response wrapped in the standard API envelope:
  * { success: true, statusCode: number, data: T[], meta: PaginationMetaDto }
  *
