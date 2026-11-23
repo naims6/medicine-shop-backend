@@ -26,13 +26,11 @@ model Medicine {
   shelfLocation String?
   minStockAlert Int                @default(20)
   isActive      Boolean            @default(true)
-  isDeleted     Boolean            @default(false)
   createdAt     DateTime           @default(now()) @onCreate(now())
   updatedAt     temporal.UpdatedAt
 
   batches       MedicineBatch[]
 
-  @@index([isDeleted])
   @@index([name])
   @@index([category])
   @@index([manufacturer])
@@ -48,7 +46,7 @@ model MedicineBatch {
   createdAt   DateTime           @default(now()) @onCreate(now())
   updatedAt   temporal.UpdatedAt
 
-  medicine    Medicine           @relation(fields: [medicineId], references: [id])
+  medicine    Medicine           @relation(fields: [medicineId], references: [id], onDelete: Cascade)
 
   @@index([medicineId])
   @@index([expiryDate])

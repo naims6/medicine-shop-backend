@@ -23,7 +23,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'7bb42079ed1c62cb46487dccc18981b0b081cfa2ff4f950f0275eff77c12af63'>;
+  StorageHashBase<'706d751a6c3d603e7427119a39383c219489422bc42c23db4203db876bb5652d'>;
 export type ExecutionHash =
   ExecutionHashBase<'9e7326a0b1eca9d535172ff83cf4a2a2aa1e28caa696c33f038ae79894d23493'>;
 export type ProfileHash =
@@ -316,7 +316,6 @@ export namespace Models {
     genericName: FieldOutputTypes['public']['Medicine']['genericName'];
     id: FieldOutputTypes['public']['Medicine']['id'];
     isActive: FieldOutputTypes['public']['Medicine']['isActive'];
-    isDeleted: FieldOutputTypes['public']['Medicine']['isDeleted'];
     manufacturer: FieldOutputTypes['public']['Medicine']['manufacturer'];
     minStockAlert: FieldOutputTypes['public']['Medicine']['minStockAlert'];
     name: FieldOutputTypes['public']['Medicine']['name'];
@@ -425,16 +424,6 @@ type ContractBase = Omit<
                   };
                   readonly many: false;
                 };
-                readonly isDeleted: {
-                  readonly dataType: 'pg/bool';
-                  readonly codecId: 'pg/bool@1';
-                  readonly nullable: false;
-                  readonly default: {
-                    readonly kind: 'literal';
-                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
-                  };
-                  readonly many: false;
-                };
                 readonly manufacturer: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -496,12 +485,6 @@ type ContractBase = Omit<
                   readonly name: 'Medicine_category_idx_f2600f8e';
                   readonly prefix: 'Medicine_category_idx';
                   readonly columns: readonly ['category'];
-                  readonly unique: false;
-                },
-                {
-                  readonly name: 'Medicine_isDeleted_idx_5eb11edf';
-                  readonly prefix: 'Medicine_isDeleted_idx';
-                  readonly columns: readonly ['isDeleted'];
                   readonly unique: false;
                 },
                 {
@@ -755,10 +738,6 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
               };
-              readonly isDeleted: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
-              };
               readonly manufacturer: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -819,7 +798,6 @@ type ContractBase = Omit<
                 readonly genericName: { readonly column: 'genericName' };
                 readonly id: { readonly column: 'id' };
                 readonly isActive: { readonly column: 'isActive' };
-                readonly isDeleted: { readonly column: 'isDeleted' };
                 readonly manufacturer: { readonly column: 'manufacturer' };
                 readonly minStockAlert: { readonly column: 'minStockAlert' };
                 readonly name: { readonly column: 'name' };

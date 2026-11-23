@@ -76,7 +76,6 @@ export class MedicinesService {
       currentStock,
       minStockAlert: medicine.minStockAlert,
       isActive: medicine.isActive,
-      isDeleted: medicine.isDeleted,
       createdAt: medicine.createdAt,
       updatedAt: medicine.updatedAt,
       batches: mappedBatches,
@@ -98,7 +97,7 @@ export class MedicinesService {
     const limit = Number(query.limit) > 0 ? Number(query.limit) : 10;
     const skip = (page - 1) * limit;
 
-    let dbQuery = this.prisma.medicine.where({ isDeleted: false });
+    let dbQuery = this.prisma.medicine.where({});
 
     if (query.category && query.category !== 'All') {
       dbQuery = dbQuery.where({ category: query.category });
@@ -149,7 +148,7 @@ export class MedicinesService {
         SELECT m.id
         FROM "Medicine" m
         JOIN "MedicineBatch" b ON b."medicineId" = m.id
-        WHERE m."isDeleted" = false AND m."isActive" = true AND b.stock > 0
+        WHERE m."isActive" = true AND b.stock > 0
         GROUP BY m.id, m."minStockAlert"
         HAVING SUM(b.stock) <= m."minStockAlert"
       `
@@ -187,9 +186,7 @@ export class MedicinesService {
     ).toISOString();
 
     const [totalResult, stockStats, expiringSoon, expired] = await Promise.all([
-      this.prisma.medicine
-        .where({ isDeleted: false })
-        .aggregate((a) => ({ count: a.count() })),
+      this.prisma.medicine.aggregate((a) => ({ count: a.count() })),
 
       this.rawQuery(
         this.prisma.client.raw.sql`
@@ -198,7 +195,7 @@ export class MedicinesService {
               COALESCE(SUM(b.stock) FILTER (WHERE b.stock > 0), 0) AS total_stock
             FROM "Medicine" m
             LEFT JOIN "MedicineBatch" b ON b."medicineId" = m.id
-            WHERE m."isDeleted" = false AND m."isActive" = true
+            WHERE m."isActive" = true
             GROUP BY m.id, m."minStockAlert"
           )
           SELECT
@@ -244,7 +241,7 @@ export class MedicinesService {
       this.rawQuery(
         this.prisma.client.raw.sql`
           SELECT DISTINCT category FROM "Medicine"
-          WHERE "isDeleted" = false AND category IS NOT NULL
+          WHERE category IS NOT NULL
           ORDER BY category ASC
         `,
         { category: 'pg/text@1' },
@@ -253,7 +250,7 @@ export class MedicinesService {
       this.rawQuery(
         this.prisma.client.raw.sql`
           SELECT DISTINCT manufacturer FROM "Medicine"
-          WHERE "isDeleted" = false AND manufacturer IS NOT NULL
+          WHERE manufacturer IS NOT NULL
           ORDER BY manufacturer ASC
         `,
         { manufacturer: 'pg/text@1' },
@@ -262,7 +259,7 @@ export class MedicinesService {
       this.rawQuery(
         this.prisma.client.raw.sql`
           SELECT DISTINCT "dosageForm" FROM "Medicine"
-          WHERE "isDeleted" = false AND "dosageForm" IS NOT NULL
+          WHERE "dosageForm" IS NOT NULL
           ORDER BY "dosageForm" ASC
         `,
         { dosageForm: 'pg/text@1' },
@@ -278,7 +275,7 @@ export class MedicinesService {
 
   async getById(id: string): Promise<MedicineResponseDto> {
     const medicine = await this.prisma.medicine
-      .where({ id, isDeleted: false })
+      .where({ id })
       .include('batches')
       .first();
 
@@ -303,7 +300,6 @@ export class MedicinesService {
       minStockAlert:
         dto.minStockAlert !== undefined ? Number(dto.minStockAlert) : 20,
       isActive: dto.isActive !== undefined ? Boolean(dto.isActive) : true,
-      isDeleted: false,
     });
 
     let createdBatch: MedicineBatchDbRow | null = null;
@@ -329,9 +325,7 @@ export class MedicinesService {
     id: string,
     dto: UpdateMedicineDto,
   ): Promise<MedicineResponseDto> {
-    const existing = await this.prisma.medicine
-      .where({ id, isDeleted: false })
-      .first();
+    const existing = await this.prisma.medicine.where({ id }).first();
 
     if (!existing) {
       throw new NotFoundException(`Medicine with ID "${id}" not found`);
@@ -372,9 +366,7 @@ export class MedicinesService {
   }
 
   async toggleStatus(id: string): Promise<MedicineResponseDto> {
-    const existing = await this.prisma.medicine
-      .where({ id, isDeleted: false })
-      .first();
+    const existing = await this.prisma.medicine.where({ id }).first();
 
     if (!existing) {
       throw new NotFoundException(`Medicine with ID "${id}" not found`);
@@ -400,7 +392,7 @@ export class MedicinesService {
     dto: RestockMedicineDto,
   ): Promise<MedicineResponseDto> {
     const existing = await this.prisma.medicine
-      .where({ id, isDeleted: false })
+      .where({ id })
       .include('batches')
       .first();
 
@@ -446,17 +438,16 @@ export class MedicinesService {
   }
 
   async delete(id: string): Promise<{ message: string; id: string }> {
-    const existing = await this.prisma.medicine
-      .where({ id, isDeleted: false })
-      .first();
+    const existing = await this.prisma.medicine.where({ id }).first();
 
     if (!existing) {
       throw new NotFoundException(`Medicine with ID "${id}" not found`);
     }
 
-    await this.prisma.medicine.where({ id }).update({ isDeleted: true });
+    await this.prisma.medicineBatch.where({ medicineId: id }).deleteAll();
+    await this.prisma.medicine.where({ id }).delete();
 
-    return { message: 'Medicine deleted successfully', id };
+    return { message: 'Medicine permanently deleted successfully', id };
   }
 
   async bulkCreate(
@@ -466,7 +457,6 @@ export class MedicinesService {
     const errors: BulkRowErrorDto[] = [];
 
     const existingMedicines = await this.prisma.medicine
-      .where({ isDeleted: false })
       .select('name', 'strength')
       .all();
 
@@ -600,7 +590,6 @@ export class MedicinesService {
               ? Number(item.minStockAlert)
               : 20,
           isActive: item.isActive !== undefined ? Boolean(item.isActive) : true,
-          isDeleted: false,
         });
 
         const createdBatch = await this.prisma.medicineBatch.create({
@@ -637,10 +626,7 @@ export class MedicinesService {
     const successful: BulkRestockSummaryItemDto[] = [];
     const errors: BulkRowErrorDto[] = [];
 
-    const allMedicines = await this.prisma.medicine
-      .where({ isDeleted: false })
-      .include('batches')
-      .all();
+    const allMedicines = await this.prisma.medicine.include('batches').all();
 
     const idMap = new Map<string, (typeof allMedicines)[0]>();
     const nameMap = new Map<string, (typeof allMedicines)[0]>();

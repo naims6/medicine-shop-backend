@@ -164,7 +164,7 @@ async function seed() {
 
   // Seed Medicines if none exist
   console.log('🌱 Checking medicines catalog...');
-  const existingMedCount = await Medicine.where({ isDeleted: false }).first();
+  const existingMedCount = await Medicine.first();
 
   if (!existingMedCount) {
     console.log('🌱 Seeding initial medicines and batches...');
@@ -181,7 +181,6 @@ async function seed() {
         shelfLocation: item.shelfLocation,
         minStockAlert: item.minStockAlert,
         isActive: item.isActive,
-        isDeleted: false,
       });
 
       for (const b of item.batches) {

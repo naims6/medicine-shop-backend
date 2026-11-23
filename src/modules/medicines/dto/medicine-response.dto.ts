@@ -23,7 +23,6 @@ export class MedicineResponseDto {
   currentStock!: number;
   minStockAlert!: number;
   isActive!: boolean;
-  isDeleted!: boolean;
   createdAt!: Date;
   updatedAt!: Date;
   batches!: MedicineBatchResponseDto[];

@@ -68,13 +68,6 @@
                   "kind": "scalar"
                 }
               },
-              "isDeleted": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/bool@1",
-                  "kind": "scalar"
-                }
-              },
               "manufacturer": {
                 "nullable": false,
                 "type": {
@@ -171,9 +164,6 @@
                 },
                 "isActive": {
                   "column": "isActive"
-                },
-                "isDeleted": {
-                  "column": "isDeleted"
                 },
                 "manufacturer": {
                   "column": "manufacturer"
@@ -493,15 +483,6 @@
                   },
                   "nullable": false
                 },
-                "isDeleted": {
-                  "codecId": "pg/bool@1",
-                  "dataType": "pg/bool",
-                  "default": {
-                    "kind": "literal",
-                    "value": false
-                  },
-                  "nullable": false
-                },
                 "manufacturer": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -558,14 +539,6 @@
                   ],
                   "name": "Medicine_category_idx_f2600f8e",
                   "prefix": "Medicine_category_idx",
-                  "unique": false
-                },
-                {
-                  "columns": [
-                    "isDeleted"
-                  ],
-                  "name": "Medicine_isDeleted_idx_5eb11edf",
-                  "prefix": "Medicine_isDeleted_idx",
                   "unique": false
                 },
                 {
@@ -660,6 +633,7 @@
                   "index": {
                     "name": "MedicineBatch_medicineId_idx_72456445"
                   },
+                  "onDelete": "cascade",
                   "source": {
                     "columns": [
                       "medicineId"
@@ -809,7 +783,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "7bb42079ed1c62cb46487dccc18981b0b081cfa2ff4f950f0275eff77c12af63"
+    "storageHash": "706d751a6c3d603e7427119a39383c219489422bc42c23db4203db876bb5652d"
   },
   "execution": {
     "executionHash": "9e7326a0b1eca9d535172ff83cf4a2a2aa1e28caa696c33f038ae79894d23493",

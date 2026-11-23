@@ -11,7 +11,6 @@ export interface MedicineDbRow {
   shelfLocation?: string | null;
   minStockAlert: number;
   isActive: boolean;
-  isDeleted: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
