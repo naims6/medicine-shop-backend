@@ -19,6 +19,16 @@ function validateEnv(): void {
   if (Number.isNaN(port)) {
     throw new Error('Environment variable PORT must be a valid number');
   }
+
+  if (
+    process.env.NODE_ENV === 'production' &&
+    !process.env.CORS_ORIGIN?.trim()
+  ) {
+    throw new Error(
+      'CORS_ORIGIN must be set explicitly in production. ' +
+        'Example: CORS_ORIGIN=https://your-frontend.com',
+    );
+  }
 }
 
 validateEnv();
@@ -39,9 +49,12 @@ export const config = {
   },
   database: {
     url: process.env.DATABASE_URL as string,
+    poolSize: parseInt(process.env.DB_POOL_SIZE as string),
   },
   cors: {
-    origin: process.env.CORS_ORIGIN || true,
+    origin: process.env.CORS_ORIGIN
+      ? process.env.CORS_ORIGIN.split(',').map((s) => s.trim())
+      : ['http://localhost:3000'],
     credentials: true,
   },
 } as const;

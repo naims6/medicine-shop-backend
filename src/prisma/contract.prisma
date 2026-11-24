@@ -1,12 +1,46 @@
 // use prisma-8
 
+enum UserRole {
+  Admin    = "Admin"
+  Salesman = "Salesman"
+}
+
+enum UserStatus {
+  Active   = "Active"
+  Inactive = "Inactive"
+}
+
+enum PaymentMethod {
+  Cash   = "Cash"
+  Card   = "Card"
+  Mobile = "Mobile"
+  Owing  = "Owing"
+}
+
+enum DueStatus {
+  cleared        = "cleared"
+  partially_paid = "partially_paid"
+  unpaid         = "unpaid"
+}
+
+enum SaleStatus {
+  completed = "completed"
+  cancelled = "cancelled"
+}
+
+enum DiscountType {
+  percentage = "percentage"
+  fixed      = "fixed"
+}
+
 model User {
-  id        Int                @id @default(autoincrement())
+  id        String             @id @onCreate(uuid())
   name      String
   email     String             @unique
   password  String
-  role      String             @default("Salesman")
-  status    String             @default("Active")
+  refreshTokenHash String?
+  role      UserRole           @default(Salesman)
+  status    UserStatus         @default(Active)
   phone     String?
   isDeleted Boolean            @default(false)
   createdAt DateTime           @default(now()) @onCreate(now())
@@ -30,6 +64,7 @@ model Medicine {
   updatedAt     temporal.UpdatedAt
 
   batches       MedicineBatch[]
+  saleItems     SaleItem[]
 
   @@index([name])
   @@index([category])
@@ -47,9 +82,60 @@ model MedicineBatch {
   updatedAt   temporal.UpdatedAt
 
   medicine    Medicine           @relation(fields: [medicineId], references: [id], onDelete: Cascade)
+  saleItems   SaleItem[]
 
-  @@index([medicineId])
+  @@index([medicineId, expiryDate])
   @@index([expiryDate])
   @@index([batchNumber])
 }
 
+model Sale {
+  id             String             @id @onCreate(uuid())
+  invoiceNumber  String             @unique
+  cashierId      String?
+  cashierName    String
+  customerName   String?
+  customerPhone  String?
+  totalItems     Int                @default(0)
+  subtotal       Decimal(precision: 10, scale: 2)
+  discountType   DiscountType       @default(percentage)
+  discountValue  Decimal(precision: 10, scale: 2) @default(0)
+  discountAmount Decimal(precision: 10, scale: 2) @default(0)
+  totalAmount    Decimal(precision: 10, scale: 2)
+  paymentMethod  PaymentMethod      @default(Cash)
+  amountReceived Decimal(precision: 10, scale: 2) @default(0)
+  changeAmount   Decimal(precision: 10, scale: 2) @default(0)
+  dueAmount      Decimal(precision: 10, scale: 2) @default(0)
+  dueStatus      DueStatus          @default(cleared)
+  notes          String?
+  status         SaleStatus         @default(completed)
+  createdAt      DateTime           @default(now()) @onCreate(now())
+  updatedAt      temporal.UpdatedAt
+
+  items          SaleItem[]
+
+  @@index([customerPhone])
+  @@index([paymentMethod])
+  @@index([dueStatus])
+  @@index([invoiceNumber])
+}
+
+model SaleItem {
+  id          String             @id @onCreate(uuid())
+  saleId      String
+  medicineId  String
+  batchId     String?
+  batchNumber String?
+  expiryDate  DateTime?
+  unitPrice   Decimal(precision: 10, scale: 2)
+  quantity    Int
+  subtotal    Decimal(precision: 10, scale: 2)
+  createdAt   DateTime           @default(now()) @onCreate(now())
+
+  sale        Sale               @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  medicine    Medicine           @relation(fields: [medicineId], references: [id])
+  batch       MedicineBatch?     @relation(fields: [batchId], references: [id], onDelete: SetNull)
+
+  @@index([saleId])
+  @@index([medicineId])
+}

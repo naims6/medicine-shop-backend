@@ -5,6 +5,8 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { MedicinesModule } from './modules/medicines/medicines.module.js';
+import { SalesModule } from './modules/sales/sales.module.js';
+import { DashboardModule } from './modules/dashboard/dashboard.module.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 
@@ -21,6 +23,8 @@ import { AppService } from './app.service.js';
     UsersModule,
     AuthModule,
     MedicinesModule,
+    SalesModule,
+    DashboardModule,
   ],
   controllers: [AppController],
   providers: [

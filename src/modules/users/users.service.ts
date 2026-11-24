@@ -9,14 +9,15 @@ import {
   createPaginationMeta,
 } from '../../common/dto/pagination.dto.js';
 import type { PaginatedResult } from '../../common/interfaces/api-response.interface.js';
-import { UserStatus } from '../../common/types/index.js';
+import { Role, UserStatus } from '../../common/types/index.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { Models } from '../../prisma/contract.d.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
+import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
 
 export type UserEntity = Models.public_User;
-export type SafeUser = Omit<UserEntity, 'password'>;
+export type SafeUser = Omit<UserEntity, 'password' | 'refreshTokenHash'>;
 
 @Injectable()
 export class UsersService {
@@ -52,12 +53,21 @@ export class UsersService {
 
     const hashedPassword = await bcrypt.hash(dto.password, 10);
 
+    const roleValue = (
+      dto.role.toLowerCase() === 'admin' ? Role.ADMIN : Role.SALESMAN
+    ) as 'Admin' | 'Salesman';
+    const statusValue = (
+      dto.status?.toLowerCase() === 'inactive'
+        ? UserStatus.INACTIVE
+        : UserStatus.ACTIVE
+    ) as 'Active' | 'Inactive';
+
     const created = await this.prisma.user.create({
       name: dto.name.trim(),
       email: cleanEmail,
       password: hashedPassword,
-      role: dto.role,
-      status: dto.status ?? UserStatus.ACTIVE,
+      role: roleValue,
+      status: statusValue,
       phone: dto.phone?.trim() ?? null,
       isDeleted: false,
     });
@@ -65,7 +75,7 @@ export class UsersService {
     return this.sanitizeUser(created);
   }
 
-  async updateUser(id: number, dto: UpdateUserDto): Promise<SafeUser> {
+  async updateUser(id: string, dto: UpdateUserDto): Promise<SafeUser> {
     const existingUser = await this.prisma.user.where({ id }).first();
 
     if (!existingUser || existingUser.isDeleted) {
@@ -98,11 +108,15 @@ export class UsersService {
     }
 
     if (dto.role !== undefined) {
-      dataToUpdate.role = dto.role;
+      dataToUpdate.role =
+        dto.role.toLowerCase() === 'admin' ? Role.ADMIN : Role.SALESMAN;
     }
 
     if (dto.status !== undefined) {
-      dataToUpdate.status = dto.status;
+      dataToUpdate.status =
+        dto.status.toLowerCase() === 'inactive'
+          ? UserStatus.INACTIVE
+          : UserStatus.ACTIVE;
     }
 
     if (dto.phone !== undefined) {
@@ -129,7 +143,7 @@ export class UsersService {
     return user;
   }
 
-  async findById(id: number): Promise<SafeUser> {
+  async findById(id: string): Promise<SafeUser> {
     const user = await this.prisma.user.where({ id }).first();
 
     if (!user || user.isDeleted) {
@@ -167,7 +181,7 @@ export class UsersService {
     };
   }
 
-  async deleteUser(id: number): Promise<{ success: boolean; message: string }> {
+  async deleteUser(id: string): Promise<{ success: boolean; message: string }> {
     const existing = await this.prisma.user.where({ id }).first();
     if (!existing || existing.isDeleted) {
       throw new NotFoundException(`User with id ${id} not found`);
@@ -185,5 +199,40 @@ export class UsersService {
       success: true,
       message: `User with id ${id} deleted successfully`,
     };
+  }
+
+  async updateRefreshTokenHash(
+    userId: string,
+    hash: string | null,
+  ): Promise<void> {
+    await this.prisma.user
+      .where({ id: userId })
+      .update({ refreshTokenHash: hash });
+  }
+
+  async getRefreshTokenHash(userId: string): Promise<string | null> {
+    const user = await this.prisma.user.where({ id: userId }).first();
+
+    if (!user || user.isDeleted) {
+      return null;
+    }
+
+    return user.refreshTokenHash;
+  }
+
+  async changePassword(id: string, dto: ChangePasswordDto): Promise<void> {
+    const existingUser = await this.prisma.user.where({ id }).first();
+
+    if (!existingUser || existingUser.isDeleted) {
+      throw new NotFoundException(`User with id ${id} not found`);
+    }
+
+    const hashedPassword = await bcrypt.hash(dto.newPassword, 10);
+
+    // Update password and clear refresh token hash to revoke all active sessions
+    await this.prisma.user.where({ id }).update({
+      password: hashedPassword,
+      refreshTokenHash: null,
+    });
   }
 }

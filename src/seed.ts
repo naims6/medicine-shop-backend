@@ -200,6 +200,177 @@ async function seed() {
     );
   }
 
+  // Seed initial sample sales if none exist
+  console.log('🌱 Checking sales records...');
+  const Sale = db.orm.public.Sale;
+  const SaleItem = db.orm.public.SaleItem;
+  const existingSale = await Sale.first();
+
+  if (!existingSale) {
+    console.log('🌱 Seeding initial sample sales across past dates...');
+    const allMeds = await Medicine.include('batches').all();
+
+    if (allMeds.length > 0) {
+      const now = new Date();
+      const sampleOffsets = [
+        {
+          daysAgo: 0,
+          count: 3,
+          total: 350,
+          due: 0,
+          method: 'Cash',
+          name: 'Karim Ahmed',
+        },
+        {
+          daysAgo: 1,
+          count: 2,
+          total: 520,
+          due: 0,
+          method: 'Cash',
+          name: 'Dr. Shahin',
+        },
+        {
+          daysAgo: 2,
+          count: 4,
+          total: 840,
+          due: 150,
+          method: 'Owing',
+          name: 'Tanvir Hossain',
+        },
+        {
+          daysAgo: 3,
+          count: 2,
+          total: 410,
+          due: 0,
+          method: 'Cash',
+          name: 'Walk-in',
+        },
+        {
+          daysAgo: 5,
+          count: 3,
+          total: 680,
+          due: 0,
+          method: 'Cash',
+          name: 'Nabila Begum',
+        },
+        {
+          daysAgo: 6,
+          count: 2,
+          total: 290,
+          due: 90,
+          method: 'Owing',
+          name: 'Al-Amin',
+        },
+        {
+          daysAgo: 10,
+          count: 5,
+          total: 1100,
+          due: 0,
+          method: 'Cash',
+          name: 'Shamsul Huq',
+        },
+        {
+          daysAgo: 15,
+          count: 3,
+          total: 750,
+          due: 0,
+          method: 'Cash',
+          name: 'Fatima Akter',
+        },
+        {
+          daysAgo: 20,
+          count: 4,
+          total: 980,
+          due: 200,
+          method: 'Owing',
+          name: 'Kamal Pasha',
+        },
+        {
+          daysAgo: 25,
+          count: 3,
+          total: 620,
+          due: 0,
+          method: 'Cash',
+          name: 'Walk-in',
+        },
+        {
+          daysAgo: 35,
+          count: 6,
+          total: 1450,
+          due: 0,
+          method: 'Cash',
+          name: 'Haji Aslam',
+        },
+        {
+          daysAgo: 45,
+          count: 4,
+          total: 890,
+          due: 0,
+          method: 'Cash',
+          name: 'Habibullah',
+        },
+      ];
+
+      for (let i = 0; i < sampleOffsets.length; i++) {
+        const item = sampleOffsets[i];
+        const sDate = new Date(
+          now.getTime() - item.daysAgo * 24 * 60 * 60 * 1000,
+        );
+        const y = sDate.getFullYear();
+        const m = String(sDate.getMonth() + 1).padStart(2, '0');
+        const d = String(sDate.getDate()).padStart(2, '0');
+        const seq = String(i + 1).padStart(4, '0');
+        const inv = `INV-${y}${m}${d}-${seq}`;
+
+        const med = allMeds[i % allMeds.length];
+        const isOwing = item.method === 'Owing';
+        const dueAmt = item.due;
+        const amtRecv = isOwing ? item.total - dueAmt : item.total;
+
+        const createdSale = await Sale.create({
+          invoiceNumber: inv,
+          cashierName: 'Admin Cashier',
+          customerName: item.name,
+          customerPhone: '01711' + String(100000 + i),
+          totalItems: item.count,
+          subtotal: item.total.toFixed(2),
+          discountType: 'percentage',
+          discountValue: '0.00',
+          discountAmount: '0.00',
+          totalAmount: item.total.toFixed(2),
+          paymentMethod: item.method as 'Cash' | 'Card' | 'Mobile' | 'Owing',
+          amountReceived: amtRecv.toFixed(2),
+          changeAmount: '0.00',
+          dueAmount: dueAmt.toFixed(2),
+          dueStatus: isOwing
+            ? amtRecv > 0
+              ? 'partially_paid'
+              : 'unpaid'
+            : 'cleared',
+          notes: isOwing
+            ? 'Sample customer due balance'
+            : 'Standard counter sale',
+          status: 'completed',
+          createdAt: sDate,
+        });
+
+        await SaleItem.create({
+          saleId: createdSale.id,
+          medicineId: med.id,
+          batchNumber: 'BX-SAMPLE',
+          expiryDate: new Date('2027-12-31'),
+          unitPrice: (item.total / item.count).toFixed(2),
+          quantity: item.count,
+          subtotal: item.total.toFixed(2),
+          createdAt: sDate,
+        });
+      }
+      console.log(`✅ Seeded ${sampleOffsets.length} historical sample sales!`);
+    }
+  } else {
+    console.log('ℹ️  Sales records already exist. Skipping sample sales seed.');
+  }
+
   process.exit(0);
 }
 

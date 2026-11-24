@@ -8,7 +8,7 @@ import { UsersService } from '../users/users.service.js';
 import { LoginDto } from './dto/login.dto.js';
 
 interface RefreshTokenPayload {
-  sub: number | string;
+  sub: string;
 }
 
 @Injectable()
@@ -65,6 +65,10 @@ export class AuthService {
     const tokens = this.generateTokens(user);
     const sanitizedUser = this.usersService.sanitizeUser(user);
 
+    // Store refresh token hash for rotation validation
+    const refreshHash = bcrypt.hashSync(tokens.refreshToken, 10);
+    await this.usersService.updateRefreshTokenHash(user.id, refreshHash);
+
     return {
       ...tokens,
       user: sanitizedUser,
@@ -82,7 +86,7 @@ export class AuthService {
       throw new UnauthorizedException('Invalid or expired refresh token');
     }
 
-    const userId = Number(payload.sub);
+    const userId = payload.sub;
     const user = await this.usersService.findById(userId);
 
     if (!user) {
@@ -95,8 +99,18 @@ export class AuthService {
       );
     }
 
+    // Verify the refresh token hash matches the stored hash
+    const storedHash = await this.usersService.getRefreshTokenHash(userId);
+    if (!storedHash || !bcrypt.compareSync(refreshToken, storedHash)) {
+      throw new UnauthorizedException('Refresh token has been revoked');
+    }
+
     // Generate fresh access token and rotate refresh token
     const tokens = this.generateTokens(user);
+
+    // Store the new refresh token hash
+    const newHash = bcrypt.hashSync(tokens.refreshToken, 10);
+    await this.usersService.updateRefreshTokenHash(userId, newHash);
 
     return {
       ...tokens,
@@ -104,7 +118,7 @@ export class AuthService {
     };
   }
 
-  async getMe(userId: number) {
+  async getMe(userId: string) {
     const user = await this.usersService.findById(userId);
 
     if (!user) {
@@ -120,7 +134,10 @@ export class AuthService {
     return { user };
   }
 
-  logout() {
+  async logout(userId: string) {
+    // Clear the refresh token hash to invalidate the session
+    await this.usersService.updateRefreshTokenHash(userId, null);
+
     return {
       success: true,
       message: 'Logged out successfully',

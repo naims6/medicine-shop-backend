@@ -16,4 +16,12 @@ export class PrismaService {
   get medicineBatch() {
     return this.client.orm.public.MedicineBatch;
   }
+
+  get sale() {
+    return this.client.orm.public.Sale;
+  }
+
+  get saleItem() {
+    return this.client.orm.public.SaleItem;
+  }
 }

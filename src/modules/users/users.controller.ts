@@ -6,7 +6,6 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  ParseIntPipe,
   Patch,
   Post,
   Query,
@@ -20,6 +19,8 @@ import { Auth } from '../../common/decorators/auth.decorator.js';
 import { PaginationDto } from '../../common/dto/pagination.dto.js';
 import { UserResponseDto } from '../../common/dto/user-response.dto.js';
 import { Role } from '../../common/types/role.enum.js';
+import { ChangePasswordResponseDto } from './dto/change-password-response.dto.js';
+import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { DeleteUserResponseDto } from './dto/delete-user-response.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
@@ -47,15 +48,29 @@ export class UsersController {
   @ApiEnvelope(UserResponseDto)
   @Patch(':id')
   async updateUser(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id') id: string,
     @Body() updateUserDto: UpdateUserDto,
   ) {
     return this.usersService.updateUser(id, updateUserDto);
   }
 
+  @ApiEnvelope(ChangePasswordResponseDto)
+  @Patch(':id/password')
+  @HttpCode(HttpStatus.OK)
+  async changePassword(
+    @Param('id') id: string,
+    @Body() dto: ChangePasswordDto,
+  ) {
+    await this.usersService.changePassword(id, dto);
+    return {
+      success: true,
+      message: `Password changed for user ${id}. All active sessions have been revoked.`,
+    };
+  }
+
   @ApiEnvelope(DeleteUserResponseDto)
   @Delete(':id')
-  async deleteUser(@Param('id', ParseIntPipe) id: number) {
+  async deleteUser(@Param('id') id: string) {
     return this.usersService.deleteUser(id);
   }
 }

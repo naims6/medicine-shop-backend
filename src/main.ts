@@ -1,6 +1,7 @@
 import { ValidationPipe, VersioningType } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
 import { AppModule } from './app.module.js';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter.js';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor.js';
@@ -9,6 +10,7 @@ import { setupSwagger } from './config/swagger.config.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  app.use(helmet());
 
   // Enable cookie parser
   app.use(cookieParser());
@@ -16,7 +18,16 @@ async function bootstrap() {
   // Enable CORS for frontend requests
   app.enableCors({
     origin: config.cors.origin,
-    credentials: config.cors.credentials,
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'],
+    allowedHeaders: [
+      'Content-Type',
+      'authorization',
+      'Accept',
+      'X-Requested-With',
+      'Origin',
+      'Cookie',
+    ],
   });
 
   // Global prefix: /api
