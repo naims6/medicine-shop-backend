@@ -112,8 +112,7 @@ model Sale {
 
   items          SaleItem[]
 
-  @@index([status, createdAt])
-  @@index([createdAt])
+  @@index([customerPhone])
   @@index([paymentMethod])
   @@index([dueStatus])
   @@index([invoiceNumber])
