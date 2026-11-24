@@ -65,6 +65,10 @@ export class AuthService {
     const tokens = this.generateTokens(user);
     const sanitizedUser = this.usersService.sanitizeUser(user);
 
+    // Store refresh token hash for rotation validation
+    const refreshHash = bcrypt.hashSync(tokens.refreshToken, 10);
+    await this.usersService.updateRefreshTokenHash(user.id, refreshHash);
+
     return {
       ...tokens,
       user: sanitizedUser,
@@ -95,8 +99,18 @@ export class AuthService {
       );
     }
 
+    // Verify the refresh token hash matches the stored hash
+    const storedHash = await this.usersService.getRefreshTokenHash(userId);
+    if (!storedHash || !bcrypt.compareSync(refreshToken, storedHash)) {
+      throw new UnauthorizedException('Refresh token has been revoked');
+    }
+
     // Generate fresh access token and rotate refresh token
     const tokens = this.generateTokens(user);
+
+    // Store the new refresh token hash
+    const newHash = bcrypt.hashSync(tokens.refreshToken, 10);
+    await this.usersService.updateRefreshTokenHash(userId, newHash);
 
     return {
       ...tokens,
@@ -120,7 +134,10 @@ export class AuthService {
     return { user };
   }
 
-  logout() {
+  async logout(userId: string) {
+    // Clear the refresh token hash to invalidate the session
+    await this.usersService.updateRefreshTokenHash(userId, null);
+
     return {
       success: true,
       message: 'Logged out successfully',

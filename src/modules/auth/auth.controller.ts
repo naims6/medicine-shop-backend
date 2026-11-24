@@ -103,10 +103,14 @@ export class AuthController {
     };
   }
 
+  @Auth()
   @ApiEnvelope(LogoutResponseDto)
   @Post('logout')
   @HttpCode(HttpStatus.OK)
-  logout(@Res({ passthrough: true }) res: Response) {
+  logout(
+    @CurrentUser() currentUser: JwtPayload,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     const cookieOptions = getBaseCookieOptions();
 
     // Clear both access and refresh cookies
@@ -115,7 +119,7 @@ export class AuthController {
     // Clear legacy cookie if present
     res.clearCookie('token', cookieOptions);
 
-    return this.authService.logout();
+    return this.authService.logout(currentUser.sub);
   }
 
   @Auth()

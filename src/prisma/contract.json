@@ -971,6 +971,13 @@
                   "kind": "scalar"
                 }
               },
+              "refreshTokenHash": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "role": {
                 "nullable": false,
                 "type": {
@@ -1031,6 +1038,9 @@
                 },
                 "phone": {
                   "column": "phone"
+                },
+                "refreshTokenHash": {
+                  "column": "refreshTokenHash"
                 },
                 "role": {
                   "column": "role"
@@ -1808,6 +1818,11 @@
                   "dataType": "pg/text",
                   "nullable": true
                 },
+                "refreshTokenHash": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "role": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -1915,7 +1930,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "31c38d385a7ae276a0310b8b9308415f74639ff72bc25721f0e3c09f5fb46765"
+    "storageHash": "9d4f509b3727025ac7d17177e4456a58df31f29a4452893b47920d9bd5391a9b"
   },
   "execution": {
     "executionHash": "24a7c050616d733b00552d2b39b64f11d50efa8002c7c4a83a51b89973cffb9f",

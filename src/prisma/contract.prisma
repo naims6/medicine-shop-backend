@@ -38,6 +38,7 @@ model User {
   name      String
   email     String             @unique
   password  String
+  refreshTokenHash String?
   role      UserRole           @default(Salesman)
   status    UserStatus         @default(Active)
   phone     String?

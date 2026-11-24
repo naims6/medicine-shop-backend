@@ -13,10 +13,11 @@ import { Role, UserStatus } from '../../common/types/index.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { Models } from '../../prisma/contract.d.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
+import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
 
 export type UserEntity = Models.public_User;
-export type SafeUser = Omit<UserEntity, 'password'>;
+export type SafeUser = Omit<UserEntity, 'password' | 'refreshTokenHash'>;
 
 @Injectable()
 export class UsersService {
@@ -198,5 +199,40 @@ export class UsersService {
       success: true,
       message: `User with id ${id} deleted successfully`,
     };
+  }
+
+  async updateRefreshTokenHash(
+    userId: string,
+    hash: string | null,
+  ): Promise<void> {
+    await this.prisma.user
+      .where({ id: userId })
+      .update({ refreshTokenHash: hash });
+  }
+
+  async getRefreshTokenHash(userId: string): Promise<string | null> {
+    const user = await this.prisma.user.where({ id: userId }).first();
+
+    if (!user || user.isDeleted) {
+      return null;
+    }
+
+    return user.refreshTokenHash;
+  }
+
+  async changePassword(id: string, dto: ChangePasswordDto): Promise<void> {
+    const existingUser = await this.prisma.user.where({ id }).first();
+
+    if (!existingUser || existingUser.isDeleted) {
+      throw new NotFoundException(`User with id ${id} not found`);
+    }
+
+    const hashedPassword = await bcrypt.hash(dto.newPassword, 10);
+
+    // Update password and clear refresh token hash to revoke all active sessions
+    await this.prisma.user.where({ id }).update({
+      password: hashedPassword,
+      refreshTokenHash: null,
+    });
   }
 }
