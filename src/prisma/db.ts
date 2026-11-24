@@ -10,6 +10,10 @@ export function createDbClient() {
   return postgres({
     contract,
     url: config.database.url,
+    poolOptions: {
+      connectionTimeoutMillis: 5_000,
+      idleTimeoutMillis: 30_000,
+    },
   });
 }
 

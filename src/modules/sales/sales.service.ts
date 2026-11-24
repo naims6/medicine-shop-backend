@@ -26,6 +26,7 @@ import {
   RawSaleItem,
   RawSaleWithItems,
 } from './sales.interface.js';
+import { randomUUID } from 'crypto';
 
 @Injectable()
 export class SalesService {
@@ -77,10 +78,16 @@ export class SalesService {
 
   private generateInvoiceNumber(): string {
     const now = new Date();
-    const date = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
-    const time = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
-    const ms = String(now.getMilliseconds()).padStart(3, '0');
-    return `INV-${date}-${time}${ms}`;
+
+    const date = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0'),
+    ].join('');
+
+    const suffix = randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase();
+
+    return `INV-${date}-${suffix}`;
   }
 
   async create(
