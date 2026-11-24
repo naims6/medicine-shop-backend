@@ -39,6 +39,7 @@ export const config = {
   },
   database: {
     url: process.env.DATABASE_URL as string,
+    poolSize: parseInt(process.env.DB_POOL_SIZE as string),
   },
   cors: {
     origin: process.env.CORS_ORIGIN,
