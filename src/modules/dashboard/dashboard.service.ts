@@ -163,25 +163,37 @@ export class DashboardService {
       const monthShort = cursor.toLocaleDateString('en-US', { month: 'short' });
       const label = limit > 7 ? `${dayNum} ${monthShort}` : weekday;
 
-      pointsMap.set(dateKey, {
-        label,
-        date: dateKey,
-        amount: 0,
-        count: 0,
-      });
-
+      pointsMap.set(dateKey, { label, date: dateKey, amount: 0, count: 0 });
       cursor.setDate(cursor.getDate() + 1);
     }
 
-    // Parallel fetch: projected rows (createdAt, totalAmount only) + earlier count
-    const [sales, earlierResult] = await Promise.all([
-      this.prisma.sale
-        .where({ status: 'completed' })
-        .where((s, { fns }) =>
-          fns.and(s.createdAt.gte(startDate), s.createdAt.lte(endDate)),
-        )
-        .select('createdAt', 'totalAmount')
-        .all(),
+    const startIso = startDate.toISOString();
+    const endIso = endDate.toISOString();
+
+    // Single GROUP BY query — PostgreSQL does the aggregation, not Node.js
+    const [buckets, earlierResult] = await Promise.all([
+      this.prisma.client.query(
+        this.prisma.client.raw.sql`
+          SELECT
+            TO_CHAR(DATE_TRUNC('day', "createdAt"), 'YYYY-MM-DD') AS bucket,
+            SUM("totalAmount")::numeric                            AS amount,
+            COUNT(*)::int                                          AS count
+          FROM "Sale"
+          WHERE status = 'completed'
+            AND "createdAt" >= ${startIso}::timestamptz
+            AND "createdAt" <= ${endIso}::timestamptz
+          GROUP BY DATE_TRUNC('day', "createdAt")
+          ORDER BY DATE_TRUNC('day', "createdAt") ASC
+        `
+          .returnsRow({
+            bucket: 'pg/text@1',
+            amount: 'pg/numeric@1',
+            count: 'pg/int4@1',
+          })
+          .build(),
+      ) as unknown as Promise<
+        { bucket: string; amount: string; count: number }[]
+      >,
       this.prisma.sale
         .where({ status: 'completed' })
         .where((s) => s.createdAt.lt(startDate))
@@ -191,16 +203,14 @@ export class DashboardService {
     let totalRevenue = 0;
     let totalOrders = 0;
 
-    for (const s of sales) {
-      const d = new Date(s.createdAt);
-      const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      if (pointsMap.has(dateKey)) {
-        const pt = pointsMap.get(dateKey)!;
-        const amt = Number(s.totalAmount);
-        pt.amount = Math.round((pt.amount + amt) * 100) / 100;
-        pt.count += 1;
+    for (const row of buckets) {
+      if (pointsMap.has(row.bucket)) {
+        const pt = pointsMap.get(row.bucket)!;
+        const amt = Number(row.amount);
+        pt.amount = Math.round(amt * 100) / 100;
+        pt.count = row.count;
         totalRevenue += amt;
-        totalOrders += 1;
+        totalOrders += row.count;
       }
     }
 
@@ -294,15 +304,33 @@ export class DashboardService {
       }
     }
 
-    // Parallel fetch: projected rows (createdAt, totalAmount only) + earlier count
-    const [sales, earlierResult] = await Promise.all([
-      this.prisma.sale
-        .where({ status: 'completed' })
-        .where((s, { fns }) =>
-          fns.and(s.createdAt.gte(startDate), s.createdAt.lte(endDate)),
-        )
-        .select('createdAt', 'totalAmount')
-        .all(),
+    const startIso = startDate.toISOString();
+    const endIso = endDate.toISOString();
+
+    // Single GROUP BY query — PostgreSQL does the aggregation, not Node.js
+    const [buckets, earlierResult] = await Promise.all([
+      this.prisma.client.query(
+        this.prisma.client.raw.sql`
+          SELECT
+            TO_CHAR(DATE_TRUNC('month', "createdAt"), 'YYYY-MM') AS bucket,
+            SUM("totalAmount")::numeric                          AS amount,
+            COUNT(*)::int                                        AS count
+          FROM "Sale"
+          WHERE status = 'completed'
+            AND "createdAt" >= ${startIso}::timestamptz
+            AND "createdAt" <= ${endIso}::timestamptz
+          GROUP BY DATE_TRUNC('month', "createdAt")
+          ORDER BY DATE_TRUNC('month', "createdAt") ASC
+        `
+          .returnsRow({
+            bucket: 'pg/text@1',
+            amount: 'pg/numeric@1',
+            count: 'pg/int4@1',
+          })
+          .build(),
+      ) as unknown as Promise<
+        { bucket: string; amount: string; count: number }[]
+      >,
       this.prisma.sale
         .where({ status: 'completed' })
         .where((s) => s.createdAt.lt(startDate))
@@ -312,16 +340,14 @@ export class DashboardService {
     let totalRevenue = 0;
     let totalOrders = 0;
 
-    for (const s of sales) {
-      const d = new Date(s.createdAt);
-      const monthKey = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-      if (pointsMap.has(monthKey)) {
-        const pt = pointsMap.get(monthKey)!;
-        const amt = Number(s.totalAmount);
-        pt.amount = Math.round((pt.amount + amt) * 100) / 100;
-        pt.count += 1;
+    for (const row of buckets) {
+      if (pointsMap.has(row.bucket)) {
+        const pt = pointsMap.get(row.bucket)!;
+        const amt = Number(row.amount);
+        pt.amount = Math.round(amt * 100) / 100;
+        pt.count = row.count;
         totalRevenue += amt;
-        totalOrders += 1;
+        totalOrders += row.count;
       }
     }
 

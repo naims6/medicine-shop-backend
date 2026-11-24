@@ -891,34 +891,45 @@ export class MedicinesService {
           continue;
         }
 
-        const createdMedicine = await this.prisma.medicine.create({
-          name: item.name.trim(),
-          genericName: item.genericName.trim(),
-          strength: item.strength.trim(),
-          dosageForm: item.dosageForm.trim(),
-          manufacturer: item.manufacturer.trim(),
-          category: item.category.trim(),
-          sellingPrice: price.toFixed(2),
-          unit: item.unit.trim(),
-          shelfLocation: item.shelfLocation?.trim() || null,
-          minStockAlert:
-            item.minStockAlert !== undefined &&
-            !isNaN(Number(item.minStockAlert))
-              ? Number(item.minStockAlert)
-              : 20,
-          isActive: item.isActive !== undefined ? Boolean(item.isActive) : true,
-        });
+        const createdMedicine = await this.prisma.client.transaction(
+          async (tx) => {
+            const med = await tx.orm.public.Medicine.create({
+              name: item.name.trim(),
+              genericName: item.genericName.trim(),
+              strength: item.strength.trim(),
+              dosageForm: item.dosageForm.trim(),
+              manufacturer: item.manufacturer.trim(),
+              category: item.category.trim(),
+              sellingPrice: price.toFixed(2),
+              unit: item.unit.trim(),
+              shelfLocation: item.shelfLocation?.trim() || null,
+              minStockAlert:
+                item.minStockAlert !== undefined &&
+                !isNaN(Number(item.minStockAlert))
+                  ? Number(item.minStockAlert)
+                  : 20,
+              isActive:
+                item.isActive !== undefined ? Boolean(item.isActive) : true,
+            });
 
-        const createdBatch = await this.prisma.medicineBatch.create({
-          medicineId: createdMedicine.id,
-          batchNumber: item.batchNumber.trim(),
-          expiryDate,
-          mfgDate: item.mfgDate?.trim() ? new Date(item.mfgDate.trim()) : null,
-          stock: Number(item.initialStock) || 0,
-        });
+            const batch = await tx.orm.public.MedicineBatch.create({
+              medicineId: med.id,
+              batchNumber: item.batchNumber.trim(),
+              expiryDate,
+              mfgDate: item.mfgDate?.trim()
+                ? new Date(item.mfgDate.trim())
+                : null,
+              stock: Number(item.initialStock) || 0,
+            });
+
+            return { med, batch };
+          },
+        );
 
         existingKeySet.add(compositeKey);
-        successful.push(this.mapMedicine(createdMedicine, [createdBatch]));
+        successful.push(
+          this.mapMedicine(createdMedicine.med, [createdMedicine.batch]),
+        );
       } catch (err: unknown) {
         errors.push({
           row: rowNum,
@@ -1037,24 +1048,26 @@ export class MedicinesService {
         );
 
         let newBatchStock = quantity;
-        if (match) {
-          newBatchStock = match.stock + quantity;
-          await this.prisma.medicineBatch.where({ id: match.id }).update({
-            stock: newBatchStock,
-            expiryDate,
-            ...(mfgDate ? { mfgDate } : {}),
-          });
-          match.stock = newBatchStock;
-        } else {
-          const createdBatch = await this.prisma.medicineBatch.create({
-            medicineId: med.id,
-            batchNumber,
-            expiryDate,
-            mfgDate,
-            stock: quantity,
-          });
-          batches.push(createdBatch);
-        }
+        await this.prisma.client.transaction(async (tx) => {
+          if (match) {
+            newBatchStock = match.stock + quantity;
+            await tx.orm.public.MedicineBatch.where({ id: match.id }).update({
+              stock: newBatchStock,
+              expiryDate,
+              ...(mfgDate ? { mfgDate } : {}),
+            });
+            match.stock = newBatchStock;
+          } else {
+            const createdBatch = await tx.orm.public.MedicineBatch.create({
+              medicineId: med.id,
+              batchNumber,
+              expiryDate,
+              mfgDate,
+              stock: quantity,
+            });
+            batches.push(createdBatch);
+          }
+        });
 
         successful.push({
           medicineId: med.id,
