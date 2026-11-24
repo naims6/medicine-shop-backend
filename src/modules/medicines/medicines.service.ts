@@ -399,6 +399,7 @@ export class MedicinesService {
 
     const batches = await this.prisma.medicineBatch
       .where((b) => b.medicineId.in(medIds))
+      .where((b) => b.stock.gt(0))
       .orderBy((b) => b.expiryDate.asc())
       .all();
 
@@ -413,14 +414,13 @@ export class MedicinesService {
 
     for (const m of matchedMedicines) {
       const medBatches = batchesByMedId.get(m.id) || [];
-      const sellableBatches = medBatches.filter((b) => b.stock > 0);
-      const currentStock = sellableBatches.reduce((acc, b) => acc + b.stock, 0);
+      const currentStock = medBatches.reduce((acc, b) => acc + b.stock, 0);
 
       if (queryDto.inStockOnly && currentStock <= 0) {
         continue;
       }
 
-      const earliestBatch = sellableBatches[0];
+      const earliestBatch = medBatches[0];
 
       results.push({
         id: m.id,
@@ -437,7 +437,7 @@ export class MedicinesService {
         minStockAlert: m.minStockAlert,
         isActive: m.isActive,
         earliestExpiryDate: earliestBatch ? earliestBatch.expiryDate : null,
-        batches: sellableBatches.map((b) => ({
+        batches: medBatches.map((b) => ({
           id: b.id,
           batchNumber: b.batchNumber,
           expiryDate: b.expiryDate,
