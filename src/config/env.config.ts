@@ -41,7 +41,7 @@ export const config = {
     url: process.env.DATABASE_URL as string,
   },
   cors: {
-    origin: process.env.CORS_ORIGIN || true,
+    origin: process.env.CORS_ORIGIN,
     credentials: true,
   },
 } as const;

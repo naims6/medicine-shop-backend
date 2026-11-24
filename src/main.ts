@@ -16,7 +16,16 @@ async function bootstrap() {
   // Enable CORS for frontend requests
   app.enableCors({
     origin: config.cors.origin,
-    credentials: config.cors.credentials,
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'],
+    allowedHeaders: [
+      'Content-Type',
+      'authorization',
+      'Accept',
+      'X-Requested-With',
+      'Origin',
+      'Cookie',
+    ],
   });
 
   // Global prefix: /api
