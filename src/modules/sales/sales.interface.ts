@@ -24,7 +24,7 @@ export interface RawSaleWithItems {
 export interface RawSale {
   id: string;
   invoiceNumber: string;
-  cashierId?: number | null;
+  cashierId?: string | null;
   cashierName: string;
   customerName?: string | null;
   customerPhone?: string | null;

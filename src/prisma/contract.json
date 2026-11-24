@@ -400,6 +400,21 @@
                   "model": "Medicine",
                   "namespace": "public"
                 }
+              },
+              "saleItems": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "batchId"
+                  ]
+                },
+                "to": {
+                  "model": "SaleItem",
+                  "namespace": "public"
+                }
               }
             },
             "storage": {
@@ -449,7 +464,7 @@
               "cashierId": {
                 "nullable": true,
                 "type": {
-                  "codecId": "pg/int4@1",
+                  "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
               },
@@ -730,6 +745,13 @@
           },
           "SaleItem": {
             "fields": {
+              "batchId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "batchNumber": {
                 "nullable": true,
                 "type": {
@@ -809,6 +831,22 @@
               }
             },
             "relations": {
+              "batch": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "batchId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "MedicineBatch",
+                  "namespace": "public"
+                }
+              },
               "medicine": {
                 "cardinality": "N:1",
                 "nullable": false,
@@ -844,6 +882,9 @@
             },
             "storage": {
               "fields": {
+                "batchId": {
+                  "column": "batchId"
+                },
                 "batchNumber": {
                   "column": "batchNumber"
                 },
@@ -898,7 +939,7 @@
               "id": {
                 "nullable": false,
                 "type": {
-                  "codecId": "pg/int4@1",
+                  "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
               },
@@ -1308,8 +1349,8 @@
                   }
                 },
                 "cashierId": {
-                  "codecId": "pg/int4@1",
-                  "dataType": "pg/int4",
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
                   "nullable": true
                 },
                 "cashierName": {
@@ -1506,10 +1547,10 @@
               "indexes": [
                 {
                   "columns": [
-                    "createdAt"
+                    "customerPhone"
                   ],
-                  "name": "Sale_createdAt_idx_9575dbd7",
-                  "prefix": "Sale_createdAt_idx",
+                  "name": "Sale_customerPhone_idx_1a740fd5",
+                  "prefix": "Sale_customerPhone_idx",
                   "unique": false
                 },
                 {
@@ -1526,15 +1567,6 @@
                   ],
                   "name": "Sale_paymentMethod_idx_25bac06e",
                   "prefix": "Sale_paymentMethod_idx",
-                  "unique": false
-                },
-                {
-                  "columns": [
-                    "status",
-                    "createdAt"
-                  ],
-                  "name": "Sale_status_createdAt_idx_58610442",
-                  "prefix": "Sale_status_createdAt_idx",
                   "unique": false
                 }
               ],
@@ -1553,6 +1585,11 @@
             },
             "SaleItem": {
               "columns": {
+                "batchId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
                 "batchNumber": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -1656,9 +1693,37 @@
                     "namespaceId": "public",
                     "tableName": "Medicine"
                   }
+                },
+                {
+                  "index": {
+                    "name": "SaleItem_batchId_idx_84d4b0b9"
+                  },
+                  "onDelete": "setNull",
+                  "source": {
+                    "columns": [
+                      "batchId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "SaleItem"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "MedicineBatch"
+                  }
                 }
               ],
               "indexes": [
+                {
+                  "columns": [
+                    "batchId"
+                  ],
+                  "name": "SaleItem_batchId_idx_84d4b0b9",
+                  "prefix": "SaleItem_batchId_idx",
+                  "unique": false
+                },
                 {
                   "columns": [
                     "medicineId"
@@ -1715,12 +1780,8 @@
                   "nullable": false
                 },
                 "id": {
-                  "codecId": "pg/int4@1",
-                  "dataType": "pg/int4",
-                  "default": {
-                    "expression": "autoincrement()",
-                    "kind": "function"
-                  },
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
                   "nullable": false
                 },
                 "isDeleted": {
@@ -1854,10 +1915,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "1bf57e2e221bc39ed293193b01edc51d7d7b81856d821c22f1bc86f9724ded25"
+    "storageHash": "31c38d385a7ae276a0310b8b9308415f74639ff72bc25721f0e3c09f5fb46765"
   },
   "execution": {
-    "executionHash": "a9677bab3dc59f21105d09450074a40121c61cb6d5463f7f039546f6091359f5",
+    "executionHash": "24a7c050616d733b00552d2b39b64f11d50efa8002c7c4a83a51b89973cffb9f",
     "mutations": {
       "defaults": [
         {
@@ -2039,6 +2100,17 @@
         },
         {
           "onCreate": {
+            "id": "uuidv4",
+            "kind": "generator"
+          },
+          "ref": {
+            "entry": "User",
+            "field": "id",
+            "namespace": "public"
+          }
+        },
+        {
+          "onCreate": {
             "id": "timestampNow",
             "kind": "generator",
             "params": {
@@ -2081,10 +2153,13 @@
       "insertOnConflictSkip": true,
       "insertOnConflictTarget": true,
       "insertOnConflictWithoutTarget": true,
+      "jsonAgg": true,
+      "jsonAggWithoutTruncation": true,
       "lateral": true,
       "lockNowait": true,
       "lockOf": true,
       "lockSkipLocked": true,
+      "outerReferencesInDerivedTables": true,
       "returning": true,
       "scalarList": true
     }

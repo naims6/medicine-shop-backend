@@ -18,7 +18,7 @@ export class SaleItemResponseDto {
 export class SaleResponseDto {
   id!: string;
   invoiceNumber!: string;
-  cashierId?: number | null;
+  cashierId?: string | null;
   cashierName!: string;
   customerName?: string | null;
   customerPhone?: string | null;

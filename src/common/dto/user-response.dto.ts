@@ -3,8 +3,8 @@
  * Reused across Auth and Users modules wherever user data is returned.
  */
 export class UserResponseDto {
-  /** @example 1 */
-  id!: number;
+  /** @example 550e8400-e29b-41d4-a716-446655440000 */
+  id!: string;
 
   /** @example Naim */
   name!: string;

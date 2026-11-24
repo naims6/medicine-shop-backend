@@ -34,7 +34,7 @@ enum DiscountType {
 }
 
 model User {
-  id        Int                @id @default(autoincrement())
+  id        String             @id @onCreate(uuid())
   name      String
   email     String             @unique
   password  String
@@ -81,6 +81,7 @@ model MedicineBatch {
   updatedAt   temporal.UpdatedAt
 
   medicine    Medicine           @relation(fields: [medicineId], references: [id], onDelete: Cascade)
+  saleItems   SaleItem[]
 
   @@index([medicineId, expiryDate])
   @@index([expiryDate])
@@ -90,7 +91,7 @@ model MedicineBatch {
 model Sale {
   id             String             @id @onCreate(uuid())
   invoiceNumber  String             @unique
-  cashierId      Int?
+  cashierId      String?
   cashierName    String
   customerName   String?
   customerPhone  String?
@@ -122,6 +123,7 @@ model SaleItem {
   id          String             @id @onCreate(uuid())
   saleId      String
   medicineId  String
+  batchId     String?
   batchNumber String?
   expiryDate  DateTime?
   unitPrice   Decimal(precision: 10, scale: 2)
@@ -131,6 +133,7 @@ model SaleItem {
 
   sale        Sale               @relation(fields: [saleId], references: [id], onDelete: Cascade)
   medicine    Medicine           @relation(fields: [medicineId], references: [id])
+  batch       MedicineBatch?     @relation(fields: [batchId], references: [id], onDelete: SetNull)
 
   @@index([saleId])
   @@index([medicineId])

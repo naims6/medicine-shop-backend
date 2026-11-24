@@ -277,7 +277,7 @@ export class SalesService {
       // Step 3: Insert Sale record inside transaction
       const createdSale = await tx.orm.public.Sale.create({
         invoiceNumber,
-        cashierId: user?.sub ? Number(user.sub) : null,
+        cashierId: user?.sub ?? null,
         cashierName: user?.name || 'Cashier',
         customerName: dto.customerName?.trim() || null,
         customerPhone: dto.customerPhone?.trim() || null,

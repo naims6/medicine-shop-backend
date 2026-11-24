@@ -6,7 +6,6 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  ParseIntPipe,
   Patch,
   Post,
   Query,
@@ -47,7 +46,7 @@ export class UsersController {
   @ApiEnvelope(UserResponseDto)
   @Patch(':id')
   async updateUser(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id') id: string,
     @Body() updateUserDto: UpdateUserDto,
   ) {
     return this.usersService.updateUser(id, updateUserDto);
@@ -55,7 +54,7 @@ export class UsersController {
 
   @ApiEnvelope(DeleteUserResponseDto)
   @Delete(':id')
-  async deleteUser(@Param('id', ParseIntPipe) id: number) {
+  async deleteUser(@Param('id') id: string) {
     return this.usersService.deleteUser(id);
   }
 }

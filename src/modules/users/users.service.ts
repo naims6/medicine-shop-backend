@@ -74,7 +74,7 @@ export class UsersService {
     return this.sanitizeUser(created);
   }
 
-  async updateUser(id: number, dto: UpdateUserDto): Promise<SafeUser> {
+  async updateUser(id: string, dto: UpdateUserDto): Promise<SafeUser> {
     const existingUser = await this.prisma.user.where({ id }).first();
 
     if (!existingUser || existingUser.isDeleted) {
@@ -142,7 +142,7 @@ export class UsersService {
     return user;
   }
 
-  async findById(id: number): Promise<SafeUser> {
+  async findById(id: string): Promise<SafeUser> {
     const user = await this.prisma.user.where({ id }).first();
 
     if (!user || user.isDeleted) {
@@ -180,7 +180,7 @@ export class UsersService {
     };
   }
 
-  async deleteUser(id: number): Promise<{ success: boolean; message: string }> {
+  async deleteUser(id: string): Promise<{ success: boolean; message: string }> {
     const existing = await this.prisma.user.where({ id }).first();
     if (!existing || existing.isDeleted) {
       throw new NotFoundException(`User with id ${id} not found`);

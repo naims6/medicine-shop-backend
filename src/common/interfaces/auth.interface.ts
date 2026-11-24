@@ -1,7 +1,7 @@
 import type { Request } from 'express';
 
 export interface JwtPayload {
-  sub: number | string;
+  sub: string;
   email: string;
   role: string;
   name: string;

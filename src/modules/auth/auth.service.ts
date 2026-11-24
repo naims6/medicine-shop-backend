@@ -8,7 +8,7 @@ import { UsersService } from '../users/users.service.js';
 import { LoginDto } from './dto/login.dto.js';
 
 interface RefreshTokenPayload {
-  sub: number | string;
+  sub: string;
 }
 
 @Injectable()
@@ -82,7 +82,7 @@ export class AuthService {
       throw new UnauthorizedException('Invalid or expired refresh token');
     }
 
-    const userId = Number(payload.sub);
+    const userId = payload.sub;
     const user = await this.usersService.findById(userId);
 
     if (!user) {
@@ -104,7 +104,7 @@ export class AuthService {
     };
   }
 
-  async getMe(userId: number) {
+  async getMe(userId: string) {
     const user = await this.usersService.findById(userId);
 
     if (!user) {
