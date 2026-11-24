@@ -103,6 +103,10 @@ export class SalesService {
       const preparedItems: {
         medicineId: string;
         medicineName: string;
+        medicineGenericName: string;
+        medicineStrength: string;
+        medicineDosageForm: string;
+        medicineUnit: string;
         unitPrice: number;
         quantity: number;
         subtotal: number;
@@ -155,6 +159,9 @@ export class SalesService {
         let primaryBatchNumber: string | null = null;
         let primaryExpiryDate: Date | null = null;
 
+        // Collect final stock values here; flush all updates at once after deduction
+        const batchStockUpdates = new Map<string, number>();
+
         // If user specified a preferred batchNumber, prioritize it
         if (item.batchNumber) {
           const preferredBatch = validBatches.find(
@@ -167,10 +174,7 @@ export class SalesService {
             remainingToDeduct -= deductAmt;
             primaryBatchNumber = preferredBatch.batchNumber;
             primaryExpiryDate = preferredBatch.expiryDate;
-
-            await tx.orm.public.MedicineBatch.where({
-              id: preferredBatch.id,
-            }).update({ stock: preferredBatch.stock });
+            batchStockUpdates.set(preferredBatch.id, preferredBatch.stock);
           }
         }
 
@@ -188,10 +192,15 @@ export class SalesService {
             primaryExpiryDate = b.expiryDate;
           }
 
-          await tx.orm.public.MedicineBatch.where({ id: b.id }).update({
-            stock: b.stock,
-          });
+          batchStockUpdates.set(b.id, b.stock);
         }
+
+        // Fire all batch stock updates concurrently
+        await Promise.all(
+          Array.from(batchStockUpdates.entries()).map(([id, stock]) =>
+            tx.orm.public.MedicineBatch.where({ id }).update({ stock }),
+          ),
+        );
 
         const lineSubtotal = Number(
           (item.unitPrice * item.quantity).toFixed(2),
@@ -201,6 +210,10 @@ export class SalesService {
         preparedItems.push({
           medicineId: med.id,
           medicineName: med.name,
+          medicineGenericName: med.genericName,
+          medicineStrength: med.strength,
+          medicineDosageForm: med.dosageForm,
+          medicineUnit: med.unit,
           unitPrice: item.unitPrice,
           quantity: item.quantity,
           subtotal: lineSubtotal,
@@ -283,10 +296,9 @@ export class SalesService {
         status: SaleStatus.COMPLETED,
       });
 
-      // Step 4: Insert SaleItem records inside transaction
-      const insertedItems: RawSaleItem[] = [];
-      for (const it of preparedItems) {
-        const createdItem = await tx.orm.public.SaleItem.create({
+      // Step 4: Insert all SaleItem records in a single batch insert
+      const insertPlan = tx.sql.public.SaleItem.insert(
+        preparedItems.map((it) => ({
           saleId: createdSale.id,
           medicineId: it.medicineId,
           batchNumber: it.batchNumber,
@@ -294,27 +306,29 @@ export class SalesService {
           unitPrice: it.unitPrice.toFixed(2),
           quantity: it.quantity,
           subtotal: it.subtotal.toFixed(2),
-        });
+        })),
+      ).build();
+      await tx.execute(insertPlan);
 
-        insertedItems.push({
-          id: createdItem.id,
-          saleId: createdItem.saleId,
-          medicineId: createdItem.medicineId,
-          batchNumber: createdItem.batchNumber,
-          expiryDate: createdItem.expiryDate,
-          unitPrice: createdItem.unitPrice,
-          quantity: createdItem.quantity,
-          subtotal: createdItem.subtotal,
-          createdAt: createdItem.createdAt,
-          medicine: {
-            name: it.medicineName,
-            genericName: '',
-            strength: '',
-            dosageForm: '',
-            unit: 'Piece',
-          },
-        });
-      }
+      // Build the response items from preparedItems (no extra DB query needed)
+      const insertedItems: RawSaleItem[] = preparedItems.map((it, idx) => ({
+        id: `${createdSale.id}-item-${idx}`,
+        saleId: createdSale.id,
+        medicineId: it.medicineId,
+        batchNumber: it.batchNumber,
+        expiryDate: it.expiryDate,
+        unitPrice: it.unitPrice.toFixed(2) as unknown as number,
+        quantity: it.quantity,
+        subtotal: it.subtotal.toFixed(2) as unknown as number,
+        createdAt: createdSale.createdAt,
+        medicine: {
+          name: it.medicineName,
+          genericName: it.medicineGenericName,
+          strength: it.medicineStrength,
+          dosageForm: it.medicineDosageForm,
+          unit: it.medicineUnit,
+        },
+      }));
       const sale = this.mapSale(createdSale, insertedItems);
       return sale;
     });
