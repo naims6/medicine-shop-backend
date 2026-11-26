@@ -657,6 +657,22 @@
               }
             },
             "relations": {
+              "cashier": {
+                "cardinality": "N:1",
+                "nullable": true,
+                "on": {
+                  "localFields": [
+                    "cashierId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "User",
+                  "namespace": "public"
+                }
+              },
               "items": {
                 "cardinality": "1:N",
                 "on": {
@@ -1015,7 +1031,23 @@
                 }
               }
             },
-            "relations": {},
+            "relations": {
+              "sales": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "cashierId"
+                  ]
+                },
+                "to": {
+                  "model": "Sale",
+                  "namespace": "public"
+                }
+              }
+            },
             "storage": {
               "fields": {
                 "createdAt": {
@@ -1553,8 +1585,37 @@
                   }
                 }
               },
-              "foreignKeys": [],
+              "foreignKeys": [
+                {
+                  "index": {
+                    "name": "Sale_cashierId_idx_f55c4cfd"
+                  },
+                  "onDelete": "setNull",
+                  "source": {
+                    "columns": [
+                      "cashierId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Sale"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "User"
+                  }
+                }
+              ],
               "indexes": [
+                {
+                  "columns": [
+                    "cashierId"
+                  ],
+                  "name": "Sale_cashierId_idx_f55c4cfd",
+                  "prefix": "Sale_cashierId_idx",
+                  "unique": false
+                },
                 {
                   "columns": [
                     "customerPhone"
@@ -1930,7 +1991,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "9d4f509b3727025ac7d17177e4456a58df31f29a4452893b47920d9bd5391a9b"
+    "storageHash": "7892e4f8f7ae020aed0db14f0dce7c1ebaaf4b6125e3e7765fd7d4dc71540ae5"
   },
   "execution": {
     "executionHash": "24a7c050616d733b00552d2b39b64f11d50efa8002c7c4a83a51b89973cffb9f",
