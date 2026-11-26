@@ -16,7 +16,7 @@ import { CreateUserDto } from './dto/create-user.dto.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
 
-export type UserEntity = Models.public_User;
+export type UserEntity = Omit<Models.public_User, 'sales'>;
 export type SafeUser = Omit<UserEntity, 'password' | 'refreshTokenHash'>;
 
 @Injectable()
