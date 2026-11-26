@@ -16,7 +16,7 @@ import {
   ApiPaginatedEnvelope,
 } from '../../common/decorators/api-envelope.decorator.js';
 import { Auth } from '../../common/decorators/auth.decorator.js';
-import { PaginationDto } from '../../common/dto/pagination.dto.js';
+import { QueryUsersDto } from './dto/query-users.dto.js';
 import { UserResponseDto } from '../../common/dto/user-response.dto.js';
 import { Role } from '../../common/types/role.enum.js';
 import { ChangePasswordResponseDto } from './dto/change-password-response.dto.js';
@@ -41,8 +41,8 @@ export class UsersController {
 
   @ApiPaginatedEnvelope(UserResponseDto)
   @Get()
-  async getAllUsers(@Query() paginationDto: PaginationDto) {
-    return this.usersService.getAllUsers(paginationDto);
+  async getAllUsers(@Query() queryDto: QueryUsersDto) {
+    return this.usersService.getAllUsers(queryDto);
   }
 
   @ApiEnvelope(UserResponseDto)
