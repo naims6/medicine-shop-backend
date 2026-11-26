@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'9d4f509b3727025ac7d17177e4456a58df31f29a4452893b47920d9bd5391a9b'>;
+  StorageHashBase<'7892e4f8f7ae020aed0db14f0dce7c1ebaaf4b6125e3e7765fd7d4dc71540ae5'>;
 export type ExecutionHash =
   ExecutionHashBase<'24a7c050616d733b00552d2b39b64f11d50efa8002c7c4a83a51b89973cffb9f'>;
 export type ProfileHash =
@@ -422,8 +422,9 @@ export namespace Models {
     totalAmount: FieldOutputTypes['public']['Sale']['totalAmount'];
     totalItems: FieldOutputTypes['public']['Sale']['totalItems'];
     updatedAt: FieldOutputTypes['public']['Sale']['updatedAt'];
+    cashier: public_User | null;
     items: public_SaleItem[];
-    readonly [RelationKeys]?: 'items';
+    readonly [RelationKeys]?: 'cashier' | 'items';
   };
   export type public_SaleItem = {
     batchId: FieldOutputTypes['public']['SaleItem']['batchId'];
@@ -453,7 +454,8 @@ export namespace Models {
     role: FieldOutputTypes['public']['User']['role'];
     status: FieldOutputTypes['public']['User']['status'];
     updatedAt: FieldOutputTypes['public']['User']['updatedAt'];
-    readonly [RelationKeys]?: never;
+    sales: public_Sale[];
+    readonly [RelationKeys]?: 'sales';
   };
 }
 
@@ -894,6 +896,12 @@ type ContractBase = Omit<
               uniques: readonly [{ readonly columns: readonly ['invoiceNumber'] }];
               indexes: readonly [
                 {
+                  readonly name: 'Sale_cashierId_idx_f55c4cfd';
+                  readonly prefix: 'Sale_cashierId_idx';
+                  readonly columns: readonly ['cashierId'];
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'Sale_customerPhone_idx_1a740fd5';
                   readonly prefix: 'Sale_customerPhone_idx';
                   readonly columns: readonly ['customerPhone'];
@@ -912,7 +920,20 @@ type ContractBase = Omit<
                   readonly unique: false;
                 },
               ];
-              foreignKeys: readonly [];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Sale';
+                    readonly columns: readonly ['cashierId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'User';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+              ];
             };
             readonly SaleItem: {
               columns: {
@@ -1513,6 +1534,15 @@ type ContractBase = Omit<
               };
             };
             readonly relations: {
+              readonly cashier: {
+                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
+                readonly cardinality: 'N:1';
+                readonly nullable: true;
+                readonly on: {
+                  readonly localFields: readonly ['cashierId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
               readonly items: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -1719,7 +1749,16 @@ type ContractBase = Omit<
                 };
               };
             };
-            readonly relations: Record<string, never>;
+            readonly relations: {
+              readonly sales: {
+                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'Sale' };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['cashierId'];
+                };
+              };
+            };
             readonly storage: {
               readonly table: 'User';
               readonly namespaceId: 'public';

@@ -45,6 +45,8 @@ model User {
   isDeleted Boolean            @default(false)
   createdAt DateTime           @default(now()) @onCreate(now())
   updatedAt temporal.UpdatedAt
+
+  sales     Sale[]
 }
 
 model Medicine {
@@ -113,7 +115,9 @@ model Sale {
   updatedAt      temporal.UpdatedAt
 
   items          SaleItem[]
+  cashier        User?              @relation(fields: [cashierId], references: [id], onDelete: SetNull)
 
+  @@index([cashierId])
   @@index([customerPhone])
   @@index([paymentMethod])
   @@index([dueStatus])

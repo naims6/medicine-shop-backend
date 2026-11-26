@@ -4,10 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
-import {
-  PaginationDto,
-  createPaginationMeta,
-} from '../../common/dto/pagination.dto.js';
+import { createPaginationMeta } from '../../common/dto/pagination.dto.js';
 import type { PaginatedResult } from '../../common/interfaces/api-response.interface.js';
 import { Role, UserStatus } from '../../common/types/index.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -15,8 +12,9 @@ import type { Models } from '../../prisma/contract.d.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
+import { QueryUsersDto } from './dto/query-users.dto.js';
 
-export type UserEntity = Models.public_User;
+export type UserEntity = Omit<Models.public_User, 'sales'>;
 export type SafeUser = Omit<UserEntity, 'password' | 'refreshTokenHash'>;
 
 @Injectable()
@@ -154,22 +152,53 @@ export class UsersService {
   }
 
   async getAllUsers(
-    paginationDto?: PaginationDto,
+    paginationDto?: QueryUsersDto,
   ): Promise<PaginatedResult<SafeUser>> {
     const page = paginationDto?.page ?? 1;
     const limit = paginationDto?.limit ?? 10;
     const skip = paginationDto?.skip ?? (page - 1) * limit;
 
+    let query = this.prisma.user.where({ isDeleted: false });
+
+    // Search: case-insensitive match on name, email, or phone
+    if (paginationDto?.search?.trim()) {
+      const term = paginationDto.search.trim().toLowerCase();
+      query = query.where((u, { fns }) =>
+        fns.or(
+          u.name.ilike(`%${term}%`),
+          u.email.ilike(`%${term}%`),
+          u.phone.ilike(`%${term}%`),
+        ),
+      );
+    }
+
+    // Role filter
+    if (paginationDto?.role) {
+      const roleValue = (
+        paginationDto.role.toLowerCase() === 'admin'
+          ? Role.ADMIN
+          : Role.SALESMAN
+      ) as 'Admin' | 'Salesman';
+      query = query.where({ role: roleValue });
+    }
+
+    // Status filter
+    if (paginationDto?.status) {
+      const statusValue = (
+        paginationDto.status.toLowerCase() === 'inactive'
+          ? UserStatus.INACTIVE
+          : UserStatus.ACTIVE
+      ) as 'Active' | 'Inactive';
+      query = query.where({ status: statusValue });
+    }
+
     const [users, totals] = await Promise.all([
-      this.prisma.user
-        .where({ isDeleted: false })
+      query
         .orderBy((u) => u.id.desc())
         .limit(limit)
         .offset(skip)
         .all(),
-      this.prisma.user.where({ isDeleted: false }).aggregate((aggregate) => ({
-        count: aggregate.count(),
-      })),
+      query.aggregate((aggregate) => ({ count: aggregate.count() })),
     ]);
 
     const total = totals.count;
